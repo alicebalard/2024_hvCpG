@@ -64,12 +64,23 @@ if (table3layers_coveredIn3_saved == FALSE){
   ##################################
   
   subdirs <- list.files(file.path(here("B_MultiTissues/resultsDir_gitIgnored/Atlas"), variant))
-  subdirs <- subdirs[!grepl("^PREVIOUS", subdirs)]
   for (subdir in subdirs) {
     savePrepedAtlasFile(subdir, p0 = "0_8", p1 = "0_65", variant = variant)
   }
-  
-  # Saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm
+  # OK   02_rmMultSamples - 88 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_02_rmMultSamples.rds                    %
+  # OK   12_2_endo6gp - 86 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_12_2_endo6gp.rds                        %
+  # OK   12_endo - 85 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_12_endo.rds                             %
+  # OK   13_2_meso6gp - 90 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_13_2_meso6gp.rds                        %
+  # OK   13_meso - 86 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_13_meso.rds                             %
+  # OK   14_ecto - 92 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_14_ecto.rds                             %
+  # OK   atlas_general - 81 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/SNP_SDASMrm/fullres_0_8p0_0_65p1_atlas_general.rds                       %
   
   ###################
   ## rmMultSamples ## 
@@ -228,7 +239,7 @@ if (table3layers_coveredIn3_saved == FALSE){
   save(table3layers, file =
          here(paste0("gitignore/fulltable3layersPreMean_", format(Sys.Date(), "%d_%m_%y"), ".Rda")))
   
-  # load(here("gitignore/fulltable3layersPreMean_26_08_26.Rda"))
+  # load(here("gitignore/fulltable3layersPreMean_30_11_26.Rda"))
   
   ################################################################################
   ## Arithmetic sum to stay in interpretable log-BF units
@@ -242,7 +253,9 @@ if (table3layers_coveredIn3_saved == FALSE){
   save(table3layers, file =
          here(paste0("gitignore/fulltable3layers_", format(Sys.Date(), "%d_%m_%y"), ".Rda")))
   
-  # load(here(paste0("gitignore/fulltable3layers_26_08_26.Rda")))
+  load(here(paste0("gitignore/fulltable3layers_30_11_26.Rda")))
+  length(table3layers$chr_pos) #23 171 385
+  # length(table3layersOLD$chr_pos) #23 064 000 (previous version)
   
   ################################################################################
   ## Plot the difference between the mean between layers and the logBF per ds 
@@ -278,13 +291,13 @@ if (table3layers_coveredIn3_saved == FALSE){
   
   table3layers$n_layers <- rowSums(!is.na(m))
   table(table3layers$n_layers)
-  #     0        1        2        3 
-  # 103677   857187  1960134 20246679
+  #      0        1        2        3 
+  # 103743   857606  1960751 20249285 
   
   ## Select only rows covered in the 3 layers!
   table3layers_coveredIn3 <- table3layers[table3layers$n_layers %in% 3,]
   table(table3layers_coveredIn3$n_layers)
-  ## 20.246.679
+  ## 20.249.285
   
   # Fix chromosome names in geomMeanGR (1 -> chr1)
   if (sum(grepl("chr", seqlevels(table3layers_coveredIn3))) == 0){
@@ -299,7 +312,7 @@ if (table3layers_coveredIn3_saved == FALSE){
 ################################################################################
 ################################## CHECKPOINT ##################################
 ################################################################################
-load(here(paste0("gitignore/table3layers_coveredIn3_26_08_26.Rda")))
+load(here(paste0("gitignore/table3layers_coveredIn3_30_11_26.Rda")))
 
 ##################################
 ## Distribution of logBF_per_ds ##
@@ -348,8 +361,8 @@ top99q_CpGs <- table3layers_coveredIn3[table3layers_coveredIn3$logBF_per_ds_allL
 message(paste0("Total CpG sites: ", length(table3layers_coveredIn3)))
 message(paste0("Total top99q CpG sites: ", length(top99q_CpGs), " (",
                round(length(top99q_CpGs)/length(table3layers_coveredIn3)*100,2), "% of total)"))
-# Total CpG sites: 20246679
-# Total top99q CpG sites: 202467 (1% of total)
+# Total CpG sites: 20249285
+# Total top99q CpG sites: 202493(1% of total)
 
 ## What is the top 1% in the 3 layers (overlap)?
 top99q_endo <- quantile(table3layers_coveredIn3$logBF_per_ds_endo, probs = 0.99, na.rm = FALSE)
@@ -363,8 +376,8 @@ top99q_in3layersoverlap_CpGs <- table3layers_coveredIn3[
 
 message(paste0("Total top99q in3layersoverlap CpG sites: ", length(top99q_in3layersoverlap_CpGs), " (",
                round(length(top99q_in3layersoverlap_CpGs)/length(table3layers_coveredIn3)*100,2), "% of total)"))
-# Total top99q in3layersoverlap CpG sites: 60424 (0.3% of total)
-length(intersect(top99q_in3layersoverlap_CpGs, top99q_CpGs)) # 60424
+# Total top99q in3layersoverlap CpG sites:  60427 (0.3% of total)
+length(intersect(top99q_in3layersoverlap_CpGs, top99q_CpGs)) # 60427
 
 if (!file.exists(here(paste0("gitignore/top99q_CpGs_", variant, ".RDS")))){
   saveRDS(top99q_CpGs, here(paste0("gitignore/top99q_CpGs_", variant, ".RDS")))  
@@ -413,6 +426,10 @@ if (!file.exists(here(paste0("gitignore/table3layers_coveredIn3dt.RDS")))){
 ## sanput ~/Documents/Research/GIT/2024_hvCpG/gitignore/table3layers_coveredIn3dt.RDS /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/gitignore/.
 
 readRDS("~/Documents/Research/GIT/2024_hvCpG/gitignore/table3layers_coveredIn3dt.RDS")
+
+## Add percentile for logBF
+table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers <- ecdf(
+  table3layers_coveredIn3dt$logBF_per_ds_allLayers)(table3layers_coveredIn3dt$logBF_per_ds_allLayers)*100
 
 #################################################
 ## Figure "Compare with Derakhshan's results"  ##
@@ -608,11 +625,11 @@ if (!file.exists(here(paste0("gitignore/pfeatures_", variant, ".RDS")))){
     ranges = IRanges(start = table3layers_coveredIn3dt$pos, end = table3layers_coveredIn3dt$pos),
     logBF_per_ds = table3layers_coveredIn3dt$logBF_per_ds_allLayers
   )
-  length(gr_cpg) # 20.246.679 CpGs
+  length(gr_cpg) # 20.249.285 CpGs
   
   # restrict to autosomes and chr X
   gr_cpg <- gr_cpg[gr_cpg@seqnames %in% c(paste0("chr", 1:22), "chrX"),]
-  length(gr_cpg) # 20.241.760 CpGs
+  length(gr_cpg) # 20.244.366 CpGs
   
   # Annotate CpGs and see which regions have higher logBF_per_ds_allLayers (takes long)
   if (!file.exists(here("gitignore/anno_result.RDS"))){
@@ -629,7 +646,7 @@ if (!file.exists(here(paste0("gitignore/pfeatures_", variant, ".RDS")))){
   
   anno_result@perc.of.OlapFeat
   # promoter     exon   intron 
-  # 93.03910 70.03343 87.28536 
+  # 93.03910 70.03687 87.28694 
   
   ## Add info from annotation to our GRange object
   gr_cpg$featureType <- ifelse(anno_result@members[, "prom"] == 1, "promoter",
@@ -916,7 +933,6 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   ## Alu is excluded: it is young (Kimura ~8) yet hv-DEPLETED, a known SINE effect,
   ## and as a 1.3M-element outlier it distorts any element-level slope.
   ## =============================================================================
-  library(segmented)
   
   ## ---- 1. flag every covered CpG as hypervariable (top 1%) + genome-wide rate p0 ----
   pct_col <- "percentile_logBF_per_ds_allLayers"
@@ -949,7 +965,7 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   # data:  formula = hv_rate ~ age ,   method = lm 
   # model = gaussian , link = identity  
   # segmented variable = age
-  # 'best' at = 27.039, n.points = 10, p-value = 1.232e-09
+  # 'best' at = 27.039, n.points = 10, p-value = 1.236e-09
   # alternative hypothesis: two.sided
   
   seg <- segmented(lin, seg.Z = ~ age, psi = 30)                    # fit a breakpoint (psi = start guess)
@@ -965,19 +981,19 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   # 
   # Coefficients of the linear terms:
   #   Estimate Std. Error t value Pr(>|t|)    
-  # (Intercept)  1.286e-02  1.373e-04   93.68  < 2e-16 ***
-  #   age         -1.000e-04  7.055e-06  -14.18  9.6e-14 ***
-  #   U1.age       1.064e-04  9.644e-06   11.03       NA   
+  # (Intercept)  1.286e-02  1.372e-04   93.70  < 2e-16 ***
+  #   age         -9.999e-05  7.054e-06  -14.18  9.6e-14 ***
+  #   U1.age       1.063e-04  9.642e-06   11.03       NA    
   
   print(slope(seg))      # slope1 (young, steep) vs slope2 (old); plateau if slope2 CI spans 0
   # $age
   # Est.    St.Err.   t value   CI(95%).l   CI(95%).u
-  # slope1 -1.0002e-04 7.0553e-06 -14.17600 -1.1452e-04 -8.5513e-05
-  # slope2  6.3434e-06 6.5755e-06   0.96471 -7.1727e-06  1.9860e-05
+  # slope1 -9.9992e-05 7.0537e-06 -14.17600 -1.1449e-04 -8.5493e-05
+  # slope2  6.3300e-06 6.5741e-06   0.96288 -7.1832e-06  1.9843e-05
   
   print(confint(seg))    # 95% CI of the breakpoint age
   # Est. CI(95%).low CI(95%).up
-  # psi1.age 28.2749     26.0999    30.4499
+  # psi1.age 28.2759     26.1006    30.4513
   # 
   bp <- seg$psi[, "Est."]; sl <- slope(seg)$age[, "Est."]
   
@@ -1033,7 +1049,7 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   # data:  formula = hv_rate ~ age ,   method = lm 
   # model = gaussian , link = identity  
   # segmented variable = age
-  # 'best' at = 27.062, n.points = 10, p-value = 7.617e-09
+  # 'best' at = 27.062, n.points = 10, p-value = 7.734e-09
   # alternative hypothesis: two.sided
   
   seg <- segmented(lin, seg.Z = ~ age, psi = 30)                    # fit a breakpoint (psi = start guess)
@@ -1049,9 +1065,9 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   # 
   # Coefficients of the linear terms:
   #   Estimate Std. Error t value Pr(>|t|)    
-  # (Intercept)  1.145e-02  1.230e-04  93.055  < 2e-16 ***
-  #   age         -8.100e-05  6.293e-06 -12.870 8.75e-13 ***
-  #   U1.age       8.520e-05  8.590e-06   9.919       NA    
+  # (Intercept)  1.145e-02  1.231e-04  92.982  < 2e-16 ***
+  #   age         -8.106e-05  6.299e-06 -12.870 8.76e-13 ***
+  #   U1.age       8.516e-05  8.597e-06   9.905       NA    
   # ---
   #   Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
   # 
@@ -1064,12 +1080,12 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   print(slope(seg))      # slope1 (young, steep) vs slope2 (old); plateau if slope2 CI spans 0
   # $age
   # Est.    St.Err.   t value   CI(95%).l   CI(95%).u
-  # slope1 -8.0997e-05 6.2934e-06 -12.87000 -9.3933e-05 -6.8060e-05
-  # slope2  4.2040e-06 5.8460e-06   0.71912 -7.8126e-06  1.6221e-05
+  # slope1 -8.1065e-05 6.2989e-06 -12.87000 -9.4012e-05 -6.8117e-05
+  # slope2  4.0938e-06 5.8513e-06   0.69963 -7.9338e-06  1.6121e-05
   
   print(confint(seg))    # 95% CI of the breakpoint age
   # Est. CI(95%).low CI(95%).up
-  # psi1.age 27.8698     25.4773    30.2623
+  # psi1.age 27.8438     25.4482    30.2393
   # 
   bp <- seg$psi[, "Est."]; sl <- slope(seg)$age[, "Est."]
   
@@ -1111,404 +1127,404 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
 ##       (conditional on being in a TE -> removes the TE confound)    ##
 ########################################################################
 
-if (!file.exists(here(paste0("gitignore/KZFP_bindingSite_", variant, ".RDS")))) {
-  
-  peak_dir <- here("gitignore/hg38_peaks_un_filt_Krabopedia6oct26")
-  
-  ## ============================================================
-  ## 0. LOAD KZFP BINDING SITES  (keep ONLY KZFPs)
-  ## ============================================================
-  # Loading the binding sites. It reads one ChIP peak file per KZFP experiment
-  # (KRABopedia, HEK293T cells), identifies each factor by the gene name at the
-  # start of the filename, and discards a few non-KZFP tracks (a 293T control, PRDM9, ZSCAN18)
-  # and low-confidence experiments. Replicate files for the same factor are merged into
-  # a single peak set, and factors with fewer than 100 peaks are dropped, leaving 228 KZFPs.
-  # The union of all their peaks defines regions “bound by any KZFP,” which covers roughly 11% of the genome.
-  
-  files  <- list.files(peak_dir, pattern = "_peaks\\.bed$", full.names = TRUE)
-  
-  # factor = token before the FIRST underscore. Gene symbols contain no "_",
-  # so this keeps ZNF324B / ZNF75D / ZNF585A etc. intact while pooling
-  # ZNF100_rep1_pubM, ZNF100_rep2_pubM, ... -> ZNF100.
-  factor <- sub("_.*$", "", basename(files))
-  
-  # --- keep ONLY KZFP binding sites: drop the 3 non-KZFP entries ---
-  non_kzfp <- c("293TexoT",  # 293T control track (not a factor)
-                "PRDM9",      # PR/SET meiotic ZNF, no KRAB domain
-                "ZSCAN18")    # SCAN-only zinc finger, no KRAB domain
-  keep   <- !(factor %in% non_kzfp)
-  files  <- files[keep];  factor <- factor[keep]
-  
-  # drop low-confidence ChIPs (several are huge & noisy, e.g. ZNF677)
-  lc     <- grepl("lowconf", basename(files))
-  files  <- files[!lc];   factor <- factor[!lc]
-  
-  stopifnot(!any(grepl("^293T|^PRDM9$|^ZSCAN18$", factor)))   # sanity
-  message(length(unique(factor)), " KZFP factors from ", length(files), " files")
-  # 277 KZFP factors from 298 files
-  
-  # read, tag by factor, pool each factor's runs/replicates into ONE set
-  read_bed <- function(f) { g <- import(f, format = "BED"); seqlevelsStyle(g) <- "UCSC"; g }
-  peaks_by_factor <- tapply(files, factor, function(fs)
-    reduce(trim(do.call(c, lapply(fs, read_bed)))))
-  peaks_by_factor <- GRangesList(lapply(
-    split(files, factor),
-    function(fs) reduce(trim(do.call(c, lapply(fs, read_bed))))
-  ))  
-  
-  # drop failed ChIPs (too few peaks). Inspect sort(lengths(.)) to tune.
-  MIN_PEAKS <- 100
-  peaks_by_factor <- peaks_by_factor[lengths(peaks_by_factor) >= MIN_PEAKS]
-  message(length(peaks_by_factor), " KZFP factors kept after >= ", MIN_PEAKS, " peaks")
-  # 228 KZFP factors kept after >= 100 peaks
-  
-  # union across all KZFPs = "bound by any KZFP"
-  kzfp_bound <- reduce(unlist(peaks_by_factor))
-  message("union KZFP-bound regions: ", length(kzfp_bound))
-  # union KZFP-bound regions: 1289764
-  
-  sum(lengths(peaks_by_factor)) # total peaks BEFORE union: 1,697,658
-  summary(lengths(peaks_by_factor)) # per-factor peak counts: median 1208, mean 7445.9
-  sum(as.numeric(width(kzfp_bound))) / 3.1e9 * 100   # 10.96% of genome covered by kzfp_bound
-  
-  ## ============================================================
-  ## COMMON OBJECTS
-  ## ============================================================
-  totalSites_GR  <- makeGRfromMyCpGPos(table3layers_coveredIn3dt$chr_pos, "totalSites")
-  top99q_CpGs_GR <- makeGRfromMyCpGPos(top99q_CpGs, "top99q_CpGs") # before was "top"
-  bg_only_GR <- makeGRfromMyCpGPos(table3layers_coveredIn3dt$chr_pos[
-    !table3layers_coveredIn3dt$chr_pos %in% top99q_CpGs], "bg_only")
-  
-  res_cols <- c("label", "pvalue", "odds_ratio", "conf_low", "conf_high")
-  
-  # safe wrapper: reduce/trim the region, tolerate an empty set, return a 1-row dt
-  te_or_na <- function(region, target, background, label) {
-    region <- reduce(trim(region))
-    if (length(region) == 0L)
-      return(data.table(label = label, pvalue = NA_real_, odds_ratio = NA_real_,
-                        conf_low = NA_real_, conf_high = NA_real_))
-    r <- fisher_test_te(region, target, background,
-                        label = label, nameTarget = "top99q_CpGs")
-    as.data.table(r[res_cols])
-  }
-  
-  ## for plots
-  sig_cols <- c(`TRUE` = "#DC3220", `FALSE` = "grey60")
-  sig_labs <- c(`TRUE` = "FDR < 0.05", `FALSE` = "n.s.")
-  
-  ## load TE info
-  if (!exists("te_regions")) {
-    ah <- AnnotationHub(); rmskhg38 <- ah[["AH111333"]]
-    te_classes <- c("LINE","SINE","LTR","DNA","RC","Retroposon")
-    te_regions <- rmskhg38[mcols(rmskhg38)$repClass %in% te_classes]
-  }
-  if (!exists("te_all")) te_all <- reduce(trim(te_regions))
-  
-  in_te_site <- overlapsAny(kzfp_bound, te_all, ignore.strand = TRUE)
-  grp_peaks  <- list("KZFP in TE"     = kzfp_bound[ in_te_site],
-                     "KZFP not in TE" = kzfp_bound[!in_te_site])
-  message(sprintf("KZFP-bound regions: %d in TE, %d not in TE",
-                  sum(in_te_site), sum(!in_te_site)))
-  # KZFP-bound regions: 877160 in TE, 412604 not in TE
-  
-  # ring breakpoints: 0,2,...,20 kb  -> labels "0-2kb" ... "18-20kb"
-  brk <- seq(0L, 10000L, by = 2000L)
-  ring_labels <- paste0(head(brk,-1)/1000, "-", tail(brk,-1)/1000, "kb")
-  
-  # build the genomic region for one category of one peak set
-  build_region <- function(peaks, cat) {
-    if (cat == "KZFP peak") return(reduce(trim(peaks)))
-    if (cat == "TE body") {                       # element(s) containing the peak, minus the peak
-      tes <- reduce(trim(subsetByOverlaps(te_regions, peaks)))
-      return(GenomicRanges::setdiff(tes, reduce(trim(peaks))))
-    }
-    i     <- match(cat, ring_labels)              # a non-TE flank ring
-    inner <- brk[i]; outer <- brk[i + 1]
-    rng   <- GenomicRanges::setdiff(reduce(trim(peaks + outer)),
-                                    reduce(trim(peaks + inner)))
-    GenomicRanges::setdiff(rng, te_all)           # keep only non-TE flank
-  }
-  
-  ############################################################################## 
-  ## Stage 1: compute the enrichment separately for each KZFP (one log-OR per category per factor)
-  ## Stage 2: combine across the 228 KZFPs with a random-effects meta-analysis per category:
-  ### now each KZFP is one data point, and the pooled CI reflects between-KZFP variability.
-  ##############################################################################
-  # Enrichment around binding sites, with the KZFP as the unit.
-  # For each KZFP separately, covered CpGs near its peaks are classified by where they fall:
-  # inside the peak footprint, in the body of a TE that overlaps the peak, or in successive
-  # 1-kb non-TE rings moving away from the peak (up to 5 kb). Binding sites are further
-  # split by whether they lie inside a TE or not. For each KZFP and each category the
-  # script computes an odds ratio for how over- or under-represented the top-1% hypervariable
-  # CpGs are. These per-KZFP odds ratios are then combined with a random-effects
-  # meta-analysis, so each KZFP counts once, and the pooled confidence interval reflects
-  # variability between proteins rather than considering binding sites as independent observations.
-  
-  ## STAGE 1 — per-factor effect per category (reuses build_region / te_or_na)
-  
-  is_top <- table3layers_coveredIn3dt$chr_pos %in% top99q_CpGs          # top-1% flag per CpG
-  in_te  <- overlapsAny(totalSites_GR, te_all, ignore.strand = TRUE)    # in-TE flag per CpG
-  N_top  <- sum(is_top); N_bg <- sum(!is_top)                           # global 2x2 column totals
-  brk    <- seq(0L, 5000L, by = 1000L)
-  ring_labels <- paste0(head(brk,-1)/1000, "-", tail(brk,-1)/1000, "kb")
-  
-  if (file.exists(here("gitignore/script04_res_list.RDS"))){
-    res_list <- readRDS(file = here("gitignore/script04_res_list.RDS"))
-  } else {
-    
-    ## ---- precompute ONCE (factor-independent) ----
-    classify_factor <- function(fac, min_peaks = 30) {
-      pk     <- peaks_by_factor[[fac]]
-      inTEpk <- overlapsAny(pk, te_all, ignore.strand = TRUE)
-      arms   <- list("KZFP in TE" = pk[inTEpk], "KZFP not in TE" = pk[!inTEpk])
-      
-      rbindlist(lapply(names(arms), function(gname) {
-        pks <- arms[[gname]]; if (length(pks) < min_peaks) return(NULL)
-        
-        win <- reduce(trim(pks + 10000L))
-        loc <- which(overlapsAny(totalSites_GR, win, ignore.strand = TRUE))
-        if (!length(loc)) return(NULL)
-        g   <- totalSites_GR[loc]
-        
-        d    <- distanceToNearest(g, pks, ignore.strand = TRUE)
-        dist <- rep(NA_integer_, length(g)); dist[queryHits(d)] <- mcols(d)$distance
-        top  <- is_top[loc]; cpg_inTE <- in_te[loc]
-        
-        cat <- rep(NA_character_, length(g))
-        cat[which(dist == 0)] <- "KZFP peak"
-        if (gname == "KZFP in TE") {
-          te_loc <- subsetByOverlaps(te_regions, win)                       # restrict TEs to window first
-          teb    <- overlapsAny(g, reduce(trim(subsetByOverlaps(te_loc, pks))), ignore.strand = TRUE)
-          cat[is.na(cat) & teb] <- "TE body"
-        }
-        r <- is.na(cat) & !cpg_inTE & !is.na(dist)
-        cat[r] <- as.character(cut(dist[r], breaks = brk, labels = ring_labels,
-                                   right = TRUE, include.lowest = FALSE))
-        k <- !is.na(cat)
-        
-        ## >>> aggregate HERE: return ~6-7 rows, not thousands <<<
-        data.table(category = cat[k], top = top[k])[
-          , .(a = sum(top), c = sum(!top)), by = category][
-            , `:=`(factor = fac, teclass = gname)]
-      }))
-    }
-    
-    ## sequential, memory-safe, with progress + gc
-    facs     <- names(peaks_by_factor)
-    res_list <- vector("list", length(facs))
-    for (i in seq_along(facs)) {
-      res_list[[i]] <- tryCatch(classify_factor(facs[i]), error = function(e) NULL)
-      if (i %% 20 == 0) { message(i, "/", length(facs)); gc(FALSE) }
-    }
-    
-    ## check
-    classify_factor(facs[1])                       # raw — let it error
-    # or get the messages for the first few:
-    lapply(facs[1:3], function(f) tryCatch(classify_factor(f),
-                                           error = function(e) conditionMessage(e)))
-    
-    saveRDS(res_list, file = here("gitignore/script04_res_list.RDS"))
-  }
-  
-  counts <- rbindlist(res_list)
-  
-  counts[, `:=`(b = N_top - a, d = N_bg - c)]
-  counts[, `:=`(a = a + .5, b = b + .5, c = c + .5, d = d + .5)]
-  counts[, `:=`(logOR = log((a*d)/(b*c)), seLogOR = sqrt(1/a + 1/b + 1/c + 1/d))]
-  counts[, `:=`(odds_ratio = exp(logOR),
-                conf_low = exp(logOR - 1.96*seLogOR),
-                conf_high = exp(logOR + 1.96*seLogOR))]
-  all_fac <- counts[is.finite(logOR) & seLogOR > 0]
-  
-  ## STAGE 2 — random-effects meta-analysis per category (KZFP = unit)
-  library(metafor)
-  meta <- all_fac[, {
-    if (.N < 2) {
-      .(OR = NA_real_, OR_lo = NA_real_, OR_hi = NA_real_, p = NA_real_, I2 = NA_real_, k = .N)
-    } else {
-      m <- tryCatch(rma(yi = logOR, sei = seLogOR, data = .SD, method = "REML"),
-                    error = function(e) NULL)
-      if (is.null(m))
-        .(OR = NA_real_, OR_lo = NA_real_, OR_hi = NA_real_, p = NA_real_, I2 = NA_real_, k = .N)
-      else
-        .(OR = exp(m$b[1]), OR_lo = exp(m$ci.lb), OR_hi = exp(m$ci.ub),
-          p = m$pval, I2 = m$I2, k = .N)
-    }
-  }, by = .(teclass, category)]
-  meta[, category := factor(category, levels = c("KZFP peak","TE body", ring_labels))]
-  print(meta[])
-  
-  plotKZFP1 <- ggplot() +
-    geom_hline(yintercept = 1, linetype = 3) +
-    geom_jitter(data = all_fac, aes(category, odds_ratio, colour = teclass),
-                width = 0.15, alpha = 0.15, size = 0.6) +                 # each KZFP
-    geom_pointrange(data = meta,
-                    aes(category, OR, ymin = OR_lo, ymax = OR_hi, colour = teclass),
-                    position = position_dodge(0.4), size = 0.7) +         # pooled
-    scale_y_log10() + scale_colour_viridis_d(begin = 1, end = 0, name = NULL) +
-    labs(x = NULL, y = "Odds ratio (per-KZFP; pooled ± 95% CI)",
-         title = "hvCpG enrichment around KZFP sites\n(KZFP as unit of replication)") +
-    theme_minimal(base_size = 12) +
-    theme(axis.text.x = element_text(angle = 30, hjust = 1))
-  saveRDS(plotKZFP1, here(paste0("gitignore/plotKZFP1_", variant, ".RDS")))
-  
-  ## ============================================================
-  ## TEST 2 — hvCpG enrichment at KZFP-bound vs unbound elements
-  ##   per window (TE, +1/2/3 kb), both categories shown,
-  ##   star = bound-vs-unbound difference (element-level GLM).
-  ##   Run for all TEs and for ERV1+ERVK only.
-  ## ============================================================
-  # To ask whether KZFP binding, rather than transposable-element sequence itself,
-  # is what carries hypervariable methylation, we compared TE elements that are bound
-  # by a KZFP with those that are not. Covered CpGs were assigned to elements, and for
-  # each element we counted its CpGs and its top-1% hypervariable CpGs. Treating the
-  # element as the unit of analysis, a quasibinomial generalized linear model estimated
-  # the fraction of hypervariable CpGs in bound and in unbound elements; the fitted
-  # fractions were expressed as enrichment odds ratios relative to the genome-wide top-1% rate,
-  # and the model’s overdispersion term propagates between-element variability into the
-  # confidence intervals. The analysis was repeated on the element alone and on the
-  # element extended by 1, 2 and 3 kb, and separately on all transposable elements and
-  # on the ERV1 and ERVK families. A star marks windows where bound and unbound elements
-  # differ significantly, showing where KZFP occupancy adds to (or removes from) the
-  # hypervariability expected from the element itself.
-  
-  ## genome-wide odds of a covered CpG being top-1% (fixed reference)
-  odds_global <- N_top / N_bg
-  
-  ## one window of one element set: enrichment per category + bound-vs-unbound p
-  getTEenrich3 <- function(region, min_cpg = 3) {
-    ov  <- findOverlaps(totalSites_GR, region, ignore.strand = TRUE)
-    elt <- data.table(elem = subjectHits(ov), top = is_top[queryHits(ov)])[
-      , .(n_cpg = .N, n_top = sum(top)), by = elem]
-    elt[, bound := overlapsAny(region[elem], kzfp_bound, ignore.strand = TRUE)]
-    elt <- elt[n_cpg >= min_cpg]
-    elt[, bound := factor(bound, levels = c(FALSE, TRUE))]
-    if (nrow(elt) < 2L || length(unique(elt$bound)) < 2L) return(NULL)
-    
-    fit <- glm(cbind(n_top, n_cpg - n_top) ~ bound,
-               family = quasibinomial, data = elt)
-    
-    ## fitted hv log-odds for each category, SE carries the overdispersion
-    nd <- data.frame(bound = factor(c(FALSE, TRUE), levels = c(FALSE, TRUE)))
-    pr <- predict(fit, nd, se.fit = TRUE)                  # link (log-odds) scale
-    
-    dt <- data.table(
-      bound = c("unbound", "bound"),
-      logOR = pr$fit - log(odds_global),                   # enrichment vs genome-wide
-      se    = pr$se.fit)
-    dt[, `:=`(OR = exp(logOR),
-              lo = exp(logOR - 1.96 * se),
-              hi = exp(logOR + 1.96 * se))]
-    
-    co     <- summary(fit)$coefficients
-    p_diff <- co["boundTRUE", "Pr(>|t|)"]                  # bound vs unbound (the star)
-    dt[, `:=`(p_diff = p_diff,
-              n_bound = sum(elt$bound == "TRUE"),
-              n_unbound = sum(elt$bound == "FALSE"))]
-    dt[]
-  }
-  
-  windows <- list("TE" = 0L, "TE+1kb" = 1000L, "TE+2kb" = 2000L, "TE+3kb" = 3000L)
-  
-  run_set <- function(base_region, setname) {
-    rbindlist(lapply(names(windows), function(nm) {
-      gr  <- if (windows[[nm]] == 0L) base_region else trim(base_region + windows[[nm]])
-      res <- getTEenrich3(gr)
-      if (is.null(res)) return(NULL)
-      res[, `:=`(window = nm, set = setname)]
-    }))
-  }
-  
-  ## ERV1 + ERVK only (LTR families) — build once from the rmsk object
-  if (!exists("erv_regions")) {
-    if (!exists("rmskhg38")) { ah <- AnnotationHub(); rmskhg38 <- ah[["AH111333"]] }
-    erv_regions <- rmskhg38[mcols(rmskhg38)$repFamily %in% c("ERV1", "ERVK")]
-  }
-  
-  res2 <- rbindlist(list(
-    run_set(te_regions,  "All TEs"),
-    run_set(erv_regions, "ERV1 + ERVK")
-  ))
-  res2[, window := factor(window, levels = names(windows))]
-  res2[, set    := factor(set,    levels = c("All TEs", "ERV1 + ERVK"))]
-  res2[, bound  := factor(bound,  levels = c("unbound", "bound"))]
-  print(res2[])
-  
-  ## significance stars (one per set × window)
-  stars <- res2[, .(p = p_diff[1], ytop = max(hi)), by = .(set, window)]
-  stars[, lab := fifelse(p < .001, "***",
-                         fifelse(p < .01,  "**",
-                                 fifelse(p < .05,  "*", "ns")))]
-  stars[, y := ytop * 1.10]
-  
-  ## plot: two points per window, star between them
-  pd <- position_dodge(0.5)
-  p_teElem2 <- ggplot(res2, aes(window, OR, colour = bound, group = bound)) +
-    geom_hline(yintercept = 1, linetype = 3) +
-    geom_pointrange(aes(ymin = lo, ymax = hi), position = pd, size = 0.6) +
-    geom_text(data = stars, aes(window, y, label = lab),
-              inherit.aes = FALSE, vjust = 0, size = 4.5) +
-    facet_wrap(~ set, nrow = 1) +
-    scale_y_log10() +
-    scale_colour_manual(values = c(unbound = "grey55", bound = "#DC3220"), name = NULL) +
-    labs(x = NULL,
-         y = "Enrichment in top-1% hvCpG\n(OR vs genome-wide; element-level, quasibinomial)",
-         title = "hvCpG enrichment at KZFP-bound vs unbound elements",
-         subtitle = "star = bound-vs-unbound difference (quasibinomial GLM; ns = not significant)") +
-    theme_minimal(base_size = 12) +
-    theme(axis.text.x = element_text(angle = 30, hjust = 1),
-          legend.position = "top")
-  
-  ggplot2::ggsave(
-    here("B_MultiTissues/dataOut/figures/script04/KZFP_TE_boundVsUnbound_byWindow.png"),
-    p_teElem2, width = 10, height = 5, dpi = 300, bg = "white")
-  saveRDS(res2, here(paste0("gitignore/KZFP_TEelement_boundVsUnbound_", variant, ".RDS")))
-  saveRDS(p_teElem2, here(paste0("gitignore/p_teElem2_", variant, ".RDS")))
-  
-  ##############################################################################
-  ## Bonus: test Matt's KZFP of interest
-  plot_one_kzfp <- function(fac, peaks_by_factor, min_peaks = 50) {
-    stopifnot(fac %in% names(peaks_by_factor))
-    pk_all <- peaks_by_factor[[fac]]
-    in_te  <- overlapsAny(pk_all, te_all, ignore.strand = TRUE)
-    grp    <- list("KZFP in TE" = pk_all[in_te], "KZFP not in TE" = pk_all[!in_te])
-    message(sprintf("%s: %d peaks (%d in TE, %d not in TE)",
-                    fac, length(pk_all), sum(in_te), sum(!in_te)))
-    
-    gcats <- list("KZFP in TE"     = c("KZFP peak", "TE body", ring_labels),
-                  "KZFP not in TE" = c("KZFP peak",            ring_labels))
-    
-    res <- rbindlist(lapply(names(grp), function(g) {
-      pk <- grp[[g]]
-      if (length(pk) < min_peaks) return(NULL)          # skip an arm with too few peaks
-      rbindlist(lapply(gcats[[g]], function(cat) {
-        dt <- te_or_na(build_region(pk, cat), top99q_CpGs_GR, bg_only_GR, label = g)
-        dt[, `:=`(category = cat, teclass = g)]; dt
-      }))
-    }))
-    if (!nrow(res)) { message(fac, ": too few peaks"); return(NULL) }
-    
-    res[, category := factor(category, levels = c("KZFP peak", "TE body", ring_labels))]
-    res[, p.adj := p.adjust(pvalue, "BH")][, sig := p.adj < 0.05][, log2OR := log2(odds_ratio)]
-    
-    ggplot(res, aes(category, odds_ratio, colour = teclass, group = teclass)) +
-      geom_hline(yintercept = 1, linetype = 3) +
-      geom_line(position = position_dodge(0.3)) +
-      geom_errorbar(aes(ymin = conf_low, ymax = conf_high),
-                    width = 0.2, position = position_dodge(0.3)) +
-      geom_point(aes(shape = sig), size = 3, col = "black", position = position_dodge(0.3)) +
-      scale_colour_viridis_d(name = NULL, begin = 1, end = 0) +
-      scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = sig_labs, name = NULL) +
-      # scale_y_log10() +
-      labs(x = NULL, y = "Odds ratio (top1% hvCpG vs background)",
-           title = sprintf("%s: hvCpG around binding sites (binding, TE body, flanks)", fac)) +
-      theme_minimal(base_size = 12) +
-      theme(axis.text.x = element_text(angle = 30, hjust = 1))
-  }
-  
-  p_ZNF808 <- plot_one_kzfp("ZNF808", peaks_by_factor) # ZNF808: 3408 peaks (2486 in TE, 922 not in TE)
-  p_ZNF808
-}
+# if (!file.exists(here(paste0("gitignore/KZFP_bindingSite_", variant, ".RDS")))) {
+#   
+#   peak_dir <- here("gitignore/hg38_peaks_un_filt_Krabopedia6oct26")
+#   
+#   ## ============================================================
+#   ## 0. LOAD KZFP BINDING SITES  (keep ONLY KZFPs)
+#   ## ============================================================
+#   # Loading the binding sites. It reads one ChIP peak file per KZFP experiment
+#   # (KRABopedia, HEK293T cells), identifies each factor by the gene name at the
+#   # start of the filename, and discards a few non-KZFP tracks (a 293T control, PRDM9, ZSCAN18)
+#   # and low-confidence experiments. Replicate files for the same factor are merged into
+#   # a single peak set, and factors with fewer than 100 peaks are dropped, leaving 228 KZFPs.
+#   # The union of all their peaks defines regions “bound by any KZFP,” which covers roughly 11% of the genome.
+#   
+#   files  <- list.files(peak_dir, pattern = "_peaks\\.bed$", full.names = TRUE)
+#   
+#   # factor = token before the FIRST underscore. Gene symbols contain no "_",
+#   # so this keeps ZNF324B / ZNF75D / ZNF585A etc. intact while pooling
+#   # ZNF100_rep1_pubM, ZNF100_rep2_pubM, ... -> ZNF100.
+#   factor <- sub("_.*$", "", basename(files))
+#   
+#   # --- keep ONLY KZFP binding sites: drop the 3 non-KZFP entries ---
+#   non_kzfp <- c("293TexoT",  # 293T control track (not a factor)
+#                 "PRDM9",      # PR/SET meiotic ZNF, no KRAB domain
+#                 "ZSCAN18")    # SCAN-only zinc finger, no KRAB domain
+#   keep   <- !(factor %in% non_kzfp)
+#   files  <- files[keep];  factor <- factor[keep]
+#   
+#   # drop low-confidence ChIPs (several are huge & noisy, e.g. ZNF677)
+#   lc     <- grepl("lowconf", basename(files))
+#   files  <- files[!lc];   factor <- factor[!lc]
+#   
+#   stopifnot(!any(grepl("^293T|^PRDM9$|^ZSCAN18$", factor)))   # sanity
+#   message(length(unique(factor)), " KZFP factors from ", length(files), " files")
+#   # 277 KZFP factors from 298 files
+#   
+#   # read, tag by factor, pool each factor's runs/replicates into ONE set
+#   read_bed <- function(f) { g <- import(f, format = "BED"); seqlevelsStyle(g) <- "UCSC"; g }
+#   peaks_by_factor <- tapply(files, factor, function(fs)
+#     reduce(trim(do.call(c, lapply(fs, read_bed)))))
+#   peaks_by_factor <- GRangesList(lapply(
+#     split(files, factor),
+#     function(fs) reduce(trim(do.call(c, lapply(fs, read_bed))))
+#   ))  
+#   
+#   # drop failed ChIPs (too few peaks). Inspect sort(lengths(.)) to tune.
+#   MIN_PEAKS <- 100
+#   peaks_by_factor <- peaks_by_factor[lengths(peaks_by_factor) >= MIN_PEAKS]
+#   message(length(peaks_by_factor), " KZFP factors kept after >= ", MIN_PEAKS, " peaks")
+#   # 228 KZFP factors kept after >= 100 peaks
+#   
+#   # union across all KZFPs = "bound by any KZFP"
+#   kzfp_bound <- reduce(unlist(peaks_by_factor))
+#   message("union KZFP-bound regions: ", length(kzfp_bound))
+#   # union KZFP-bound regions: 1289764
+#   
+#   sum(lengths(peaks_by_factor)) # total peaks BEFORE union: 1,697,658
+#   summary(lengths(peaks_by_factor)) # per-factor peak counts: median 1208, mean 7445.9
+#   sum(as.numeric(width(kzfp_bound))) / 3.1e9 * 100   # 10.96% of genome covered by kzfp_bound
+#   
+#   ## ============================================================
+#   ## COMMON OBJECTS
+#   ## ============================================================
+#   totalSites_GR  <- makeGRfromMyCpGPos(table3layers_coveredIn3dt$chr_pos, "totalSites")
+#   top99q_CpGs_GR <- makeGRfromMyCpGPos(top99q_CpGs, "top99q_CpGs") # before was "top"
+#   bg_only_GR <- makeGRfromMyCpGPos(table3layers_coveredIn3dt$chr_pos[
+#     !table3layers_coveredIn3dt$chr_pos %in% top99q_CpGs], "bg_only")
+#   
+#   res_cols <- c("label", "pvalue", "odds_ratio", "conf_low", "conf_high")
+#   
+#   # safe wrapper: reduce/trim the region, tolerate an empty set, return a 1-row dt
+#   te_or_na <- function(region, target, background, label) {
+#     region <- reduce(trim(region))
+#     if (length(region) == 0L)
+#       return(data.table(label = label, pvalue = NA_real_, odds_ratio = NA_real_,
+#                         conf_low = NA_real_, conf_high = NA_real_))
+#     r <- fisher_test_te(region, target, background,
+#                         label = label, nameTarget = "top99q_CpGs")
+#     as.data.table(r[res_cols])
+#   }
+#   
+#   ## for plots
+#   sig_cols <- c(`TRUE` = "#DC3220", `FALSE` = "grey60")
+#   sig_labs <- c(`TRUE` = "FDR < 0.05", `FALSE` = "n.s.")
+#   
+#   ## load TE info
+#   if (!exists("te_regions")) {
+#     ah <- AnnotationHub(); rmskhg38 <- ah[["AH111333"]]
+#     te_classes <- c("LINE","SINE","LTR","DNA","RC","Retroposon")
+#     te_regions <- rmskhg38[mcols(rmskhg38)$repClass %in% te_classes]
+#   }
+#   if (!exists("te_all")) te_all <- reduce(trim(te_regions))
+#   
+#   in_te_site <- overlapsAny(kzfp_bound, te_all, ignore.strand = TRUE)
+#   grp_peaks  <- list("KZFP in TE"     = kzfp_bound[ in_te_site],
+#                      "KZFP not in TE" = kzfp_bound[!in_te_site])
+#   message(sprintf("KZFP-bound regions: %d in TE, %d not in TE",
+#                   sum(in_te_site), sum(!in_te_site)))
+#   # KZFP-bound regions: 877160 in TE, 412604 not in TE
+#   
+#   # ring breakpoints: 0,2,...,20 kb  -> labels "0-2kb" ... "18-20kb"
+#   brk <- seq(0L, 10000L, by = 2000L)
+#   ring_labels <- paste0(head(brk,-1)/1000, "-", tail(brk,-1)/1000, "kb")
+#   
+#   # build the genomic region for one category of one peak set
+#   build_region <- function(peaks, cat) {
+#     if (cat == "KZFP peak") return(reduce(trim(peaks)))
+#     if (cat == "TE body") {                       # element(s) containing the peak, minus the peak
+#       tes <- reduce(trim(subsetByOverlaps(te_regions, peaks)))
+#       return(GenomicRanges::setdiff(tes, reduce(trim(peaks))))
+#     }
+#     i     <- match(cat, ring_labels)              # a non-TE flank ring
+#     inner <- brk[i]; outer <- brk[i + 1]
+#     rng   <- GenomicRanges::setdiff(reduce(trim(peaks + outer)),
+#                                     reduce(trim(peaks + inner)))
+#     GenomicRanges::setdiff(rng, te_all)           # keep only non-TE flank
+#   }
+#   
+#   ############################################################################## 
+#   ## Stage 1: compute the enrichment separately for each KZFP (one log-OR per category per factor)
+#   ## Stage 2: combine across the 228 KZFPs with a random-effects meta-analysis per category:
+#   ### now each KZFP is one data point, and the pooled CI reflects between-KZFP variability.
+#   ##############################################################################
+#   # Enrichment around binding sites, with the KZFP as the unit.
+#   # For each KZFP separately, covered CpGs near its peaks are classified by where they fall:
+#   # inside the peak footprint, in the body of a TE that overlaps the peak, or in successive
+#   # 1-kb non-TE rings moving away from the peak (up to 5 kb). Binding sites are further
+#   # split by whether they lie inside a TE or not. For each KZFP and each category the
+#   # script computes an odds ratio for how over- or under-represented the top-1% hypervariable
+#   # CpGs are. These per-KZFP odds ratios are then combined with a random-effects
+#   # meta-analysis, so each KZFP counts once, and the pooled confidence interval reflects
+#   # variability between proteins rather than considering binding sites as independent observations.
+#   
+#   ## STAGE 1 — per-factor effect per category (reuses build_region / te_or_na)
+#   
+#   is_top <- table3layers_coveredIn3dt$chr_pos %in% top99q_CpGs          # top-1% flag per CpG
+#   in_te  <- overlapsAny(totalSites_GR, te_all, ignore.strand = TRUE)    # in-TE flag per CpG
+#   N_top  <- sum(is_top); N_bg <- sum(!is_top)                           # global 2x2 column totals
+#   brk    <- seq(0L, 5000L, by = 1000L)
+#   ring_labels <- paste0(head(brk,-1)/1000, "-", tail(brk,-1)/1000, "kb")
+#   
+#   if (file.exists(here("gitignore/script04_res_list.RDS"))){
+#     res_list <- readRDS(file = here("gitignore/script04_res_list.RDS"))
+#   } else {
+#     
+#     ## ---- precompute ONCE (factor-independent) ----
+#     classify_factor <- function(fac, min_peaks = 30) {
+#       pk     <- peaks_by_factor[[fac]]
+#       inTEpk <- overlapsAny(pk, te_all, ignore.strand = TRUE)
+#       arms   <- list("KZFP in TE" = pk[inTEpk], "KZFP not in TE" = pk[!inTEpk])
+#       
+#       rbindlist(lapply(names(arms), function(gname) {
+#         pks <- arms[[gname]]; if (length(pks) < min_peaks) return(NULL)
+#         
+#         win <- reduce(trim(pks + 10000L))
+#         loc <- which(overlapsAny(totalSites_GR, win, ignore.strand = TRUE))
+#         if (!length(loc)) return(NULL)
+#         g   <- totalSites_GR[loc]
+#         
+#         d    <- distanceToNearest(g, pks, ignore.strand = TRUE)
+#         dist <- rep(NA_integer_, length(g)); dist[queryHits(d)] <- mcols(d)$distance
+#         top  <- is_top[loc]; cpg_inTE <- in_te[loc]
+#         
+#         cat <- rep(NA_character_, length(g))
+#         cat[which(dist == 0)] <- "KZFP peak"
+#         if (gname == "KZFP in TE") {
+#           te_loc <- subsetByOverlaps(te_regions, win)                       # restrict TEs to window first
+#           teb    <- overlapsAny(g, reduce(trim(subsetByOverlaps(te_loc, pks))), ignore.strand = TRUE)
+#           cat[is.na(cat) & teb] <- "TE body"
+#         }
+#         r <- is.na(cat) & !cpg_inTE & !is.na(dist)
+#         cat[r] <- as.character(cut(dist[r], breaks = brk, labels = ring_labels,
+#                                    right = TRUE, include.lowest = FALSE))
+#         k <- !is.na(cat)
+#         
+#         ## >>> aggregate HERE: return ~6-7 rows, not thousands <<<
+#         data.table(category = cat[k], top = top[k])[
+#           , .(a = sum(top), c = sum(!top)), by = category][
+#             , `:=`(factor = fac, teclass = gname)]
+#       }))
+#     }
+#     
+#     ## sequential, memory-safe, with progress + gc
+#     facs     <- names(peaks_by_factor)
+#     res_list <- vector("list", length(facs))
+#     for (i in seq_along(facs)) {
+#       res_list[[i]] <- tryCatch(classify_factor(facs[i]), error = function(e) NULL)
+#       if (i %% 20 == 0) { message(i, "/", length(facs)); gc(FALSE) }
+#     }
+#     
+#     ## check
+#     classify_factor(facs[1])                       # raw — let it error
+#     # or get the messages for the first few:
+#     lapply(facs[1:3], function(f) tryCatch(classify_factor(f),
+#                                            error = function(e) conditionMessage(e)))
+#     
+#     saveRDS(res_list, file = here("gitignore/script04_res_list.RDS"))
+#   }
+#   
+#   counts <- rbindlist(res_list)
+#   
+#   counts[, `:=`(b = N_top - a, d = N_bg - c)]
+#   counts[, `:=`(a = a + .5, b = b + .5, c = c + .5, d = d + .5)]
+#   counts[, `:=`(logOR = log((a*d)/(b*c)), seLogOR = sqrt(1/a + 1/b + 1/c + 1/d))]
+#   counts[, `:=`(odds_ratio = exp(logOR),
+#                 conf_low = exp(logOR - 1.96*seLogOR),
+#                 conf_high = exp(logOR + 1.96*seLogOR))]
+#   all_fac <- counts[is.finite(logOR) & seLogOR > 0]
+#   
+#   ## STAGE 2 — random-effects meta-analysis per category (KZFP = unit)
+#   library(metafor)
+#   meta <- all_fac[, {
+#     if (.N < 2) {
+#       .(OR = NA_real_, OR_lo = NA_real_, OR_hi = NA_real_, p = NA_real_, I2 = NA_real_, k = .N)
+#     } else {
+#       m <- tryCatch(rma(yi = logOR, sei = seLogOR, data = .SD, method = "REML"),
+#                     error = function(e) NULL)
+#       if (is.null(m))
+#         .(OR = NA_real_, OR_lo = NA_real_, OR_hi = NA_real_, p = NA_real_, I2 = NA_real_, k = .N)
+#       else
+#         .(OR = exp(m$b[1]), OR_lo = exp(m$ci.lb), OR_hi = exp(m$ci.ub),
+#           p = m$pval, I2 = m$I2, k = .N)
+#     }
+#   }, by = .(teclass, category)]
+#   meta[, category := factor(category, levels = c("KZFP peak","TE body", ring_labels))]
+#   print(meta[])
+#   
+#   plotKZFP1 <- ggplot() +
+#     geom_hline(yintercept = 1, linetype = 3) +
+#     geom_jitter(data = all_fac, aes(category, odds_ratio, colour = teclass),
+#                 width = 0.15, alpha = 0.15, size = 0.6) +                 # each KZFP
+#     geom_pointrange(data = meta,
+#                     aes(category, OR, ymin = OR_lo, ymax = OR_hi, colour = teclass),
+#                     position = position_dodge(0.4), size = 0.7) +         # pooled
+#     scale_y_log10() + scale_colour_viridis_d(begin = 1, end = 0, name = NULL) +
+#     labs(x = NULL, y = "Odds ratio (per-KZFP; pooled ± 95% CI)",
+#          title = "hvCpG enrichment around KZFP sites\n(KZFP as unit of replication)") +
+#     theme_minimal(base_size = 12) +
+#     theme(axis.text.x = element_text(angle = 30, hjust = 1))
+#   saveRDS(plotKZFP1, here(paste0("gitignore/plotKZFP1_", variant, ".RDS")))
+#   
+#   ## ============================================================
+#   ## TEST 2 — hvCpG enrichment at KZFP-bound vs unbound elements
+#   ##   per window (TE, +1/2/3 kb), both categories shown,
+#   ##   star = bound-vs-unbound difference (element-level GLM).
+#   ##   Run for all TEs and for ERV1+ERVK only.
+#   ## ============================================================
+#   # To ask whether KZFP binding, rather than transposable-element sequence itself,
+#   # is what carries hypervariable methylation, we compared TE elements that are bound
+#   # by a KZFP with those that are not. Covered CpGs were assigned to elements, and for
+#   # each element we counted its CpGs and its top-1% hypervariable CpGs. Treating the
+#   # element as the unit of analysis, a quasibinomial generalized linear model estimated
+#   # the fraction of hypervariable CpGs in bound and in unbound elements; the fitted
+#   # fractions were expressed as enrichment odds ratios relative to the genome-wide top-1% rate,
+#   # and the model’s overdispersion term propagates between-element variability into the
+#   # confidence intervals. The analysis was repeated on the element alone and on the
+#   # element extended by 1, 2 and 3 kb, and separately on all transposable elements and
+#   # on the ERV1 and ERVK families. A star marks windows where bound and unbound elements
+#   # differ significantly, showing where KZFP occupancy adds to (or removes from) the
+#   # hypervariability expected from the element itself.
+#   
+#   ## genome-wide odds of a covered CpG being top-1% (fixed reference)
+#   odds_global <- N_top / N_bg
+#   
+#   ## one window of one element set: enrichment per category + bound-vs-unbound p
+#   getTEenrich3 <- function(region, min_cpg = 3) {
+#     ov  <- findOverlaps(totalSites_GR, region, ignore.strand = TRUE)
+#     elt <- data.table(elem = subjectHits(ov), top = is_top[queryHits(ov)])[
+#       , .(n_cpg = .N, n_top = sum(top)), by = elem]
+#     elt[, bound := overlapsAny(region[elem], kzfp_bound, ignore.strand = TRUE)]
+#     elt <- elt[n_cpg >= min_cpg]
+#     elt[, bound := factor(bound, levels = c(FALSE, TRUE))]
+#     if (nrow(elt) < 2L || length(unique(elt$bound)) < 2L) return(NULL)
+#     
+#     fit <- glm(cbind(n_top, n_cpg - n_top) ~ bound,
+#                family = quasibinomial, data = elt)
+#     
+#     ## fitted hv log-odds for each category, SE carries the overdispersion
+#     nd <- data.frame(bound = factor(c(FALSE, TRUE), levels = c(FALSE, TRUE)))
+#     pr <- predict(fit, nd, se.fit = TRUE)                  # link (log-odds) scale
+#     
+#     dt <- data.table(
+#       bound = c("unbound", "bound"),
+#       logOR = pr$fit - log(odds_global),                   # enrichment vs genome-wide
+#       se    = pr$se.fit)
+#     dt[, `:=`(OR = exp(logOR),
+#               lo = exp(logOR - 1.96 * se),
+#               hi = exp(logOR + 1.96 * se))]
+#     
+#     co     <- summary(fit)$coefficients
+#     p_diff <- co["boundTRUE", "Pr(>|t|)"]                  # bound vs unbound (the star)
+#     dt[, `:=`(p_diff = p_diff,
+#               n_bound = sum(elt$bound == "TRUE"),
+#               n_unbound = sum(elt$bound == "FALSE"))]
+#     dt[]
+#   }
+#   
+#   windows <- list("TE" = 0L, "TE+1kb" = 1000L, "TE+2kb" = 2000L, "TE+3kb" = 3000L)
+#   
+#   run_set <- function(base_region, setname) {
+#     rbindlist(lapply(names(windows), function(nm) {
+#       gr  <- if (windows[[nm]] == 0L) base_region else trim(base_region + windows[[nm]])
+#       res <- getTEenrich3(gr)
+#       if (is.null(res)) return(NULL)
+#       res[, `:=`(window = nm, set = setname)]
+#     }))
+#   }
+#   
+#   ## ERV1 + ERVK only (LTR families) — build once from the rmsk object
+#   if (!exists("erv_regions")) {
+#     if (!exists("rmskhg38")) { ah <- AnnotationHub(); rmskhg38 <- ah[["AH111333"]] }
+#     erv_regions <- rmskhg38[mcols(rmskhg38)$repFamily %in% c("ERV1", "ERVK")]
+#   }
+#   
+#   res2 <- rbindlist(list(
+#     run_set(te_regions,  "All TEs"),
+#     run_set(erv_regions, "ERV1 + ERVK")
+#   ))
+#   res2[, window := factor(window, levels = names(windows))]
+#   res2[, set    := factor(set,    levels = c("All TEs", "ERV1 + ERVK"))]
+#   res2[, bound  := factor(bound,  levels = c("unbound", "bound"))]
+#   print(res2[])
+#   
+#   ## significance stars (one per set × window)
+#   stars <- res2[, .(p = p_diff[1], ytop = max(hi)), by = .(set, window)]
+#   stars[, lab := fifelse(p < .001, "***",
+#                          fifelse(p < .01,  "**",
+#                                  fifelse(p < .05,  "*", "ns")))]
+#   stars[, y := ytop * 1.10]
+#   
+#   ## plot: two points per window, star between them
+#   pd <- position_dodge(0.5)
+#   p_teElem2 <- ggplot(res2, aes(window, OR, colour = bound, group = bound)) +
+#     geom_hline(yintercept = 1, linetype = 3) +
+#     geom_pointrange(aes(ymin = lo, ymax = hi), position = pd, size = 0.6) +
+#     geom_text(data = stars, aes(window, y, label = lab),
+#               inherit.aes = FALSE, vjust = 0, size = 4.5) +
+#     facet_wrap(~ set, nrow = 1) +
+#     scale_y_log10() +
+#     scale_colour_manual(values = c(unbound = "grey55", bound = "#DC3220"), name = NULL) +
+#     labs(x = NULL,
+#          y = "Enrichment in top-1% hvCpG\n(OR vs genome-wide; element-level, quasibinomial)",
+#          title = "hvCpG enrichment at KZFP-bound vs unbound elements",
+#          subtitle = "star = bound-vs-unbound difference (quasibinomial GLM; ns = not significant)") +
+#     theme_minimal(base_size = 12) +
+#     theme(axis.text.x = element_text(angle = 30, hjust = 1),
+#           legend.position = "top")
+#   
+#   ggplot2::ggsave(
+#     here("B_MultiTissues/dataOut/figures/script04/KZFP_TE_boundVsUnbound_byWindow.png"),
+#     p_teElem2, width = 10, height = 5, dpi = 300, bg = "white")
+#   saveRDS(res2, here(paste0("gitignore/KZFP_TEelement_boundVsUnbound_", variant, ".RDS")))
+#   saveRDS(p_teElem2, here(paste0("gitignore/p_teElem2_", variant, ".RDS")))
+#   
+#   ##############################################################################
+#   ## Bonus: test Matt's KZFP of interest
+#   plot_one_kzfp <- function(fac, peaks_by_factor, min_peaks = 50) {
+#     stopifnot(fac %in% names(peaks_by_factor))
+#     pk_all <- peaks_by_factor[[fac]]
+#     in_te  <- overlapsAny(pk_all, te_all, ignore.strand = TRUE)
+#     grp    <- list("KZFP in TE" = pk_all[in_te], "KZFP not in TE" = pk_all[!in_te])
+#     message(sprintf("%s: %d peaks (%d in TE, %d not in TE)",
+#                     fac, length(pk_all), sum(in_te), sum(!in_te)))
+#     
+#     gcats <- list("KZFP in TE"     = c("KZFP peak", "TE body", ring_labels),
+#                   "KZFP not in TE" = c("KZFP peak",            ring_labels))
+#     
+#     res <- rbindlist(lapply(names(grp), function(g) {
+#       pk <- grp[[g]]
+#       if (length(pk) < min_peaks) return(NULL)          # skip an arm with too few peaks
+#       rbindlist(lapply(gcats[[g]], function(cat) {
+#         dt <- te_or_na(build_region(pk, cat), top99q_CpGs_GR, bg_only_GR, label = g)
+#         dt[, `:=`(category = cat, teclass = g)]; dt
+#       }))
+#     }))
+#     if (!nrow(res)) { message(fac, ": too few peaks"); return(NULL) }
+#     
+#     res[, category := factor(category, levels = c("KZFP peak", "TE body", ring_labels))]
+#     res[, p.adj := p.adjust(pvalue, "BH")][, sig := p.adj < 0.05][, log2OR := log2(odds_ratio)]
+#     
+#     ggplot(res, aes(category, odds_ratio, colour = teclass, group = teclass)) +
+#       geom_hline(yintercept = 1, linetype = 3) +
+#       geom_line(position = position_dodge(0.3)) +
+#       geom_errorbar(aes(ymin = conf_low, ymax = conf_high),
+#                     width = 0.2, position = position_dodge(0.3)) +
+#       geom_point(aes(shape = sig), size = 3, col = "black", position = position_dodge(0.3)) +
+#       scale_colour_viridis_d(name = NULL, begin = 1, end = 0) +
+#       scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = sig_labs, name = NULL) +
+#       # scale_y_log10() +
+#       labs(x = NULL, y = "Odds ratio (top1% hvCpG vs background)",
+#            title = sprintf("%s: hvCpG around binding sites (binding, TE body, flanks)", fac)) +
+#       theme_minimal(base_size = 12) +
+#       theme(axis.text.x = element_text(angle = 30, hjust = 1))
+#   }
+#   
+#   p_ZNF808 <- plot_one_kzfp("ZNF808", peaks_by_factor) # ZNF808: 3408 peaks (2486 in TE, 922 not in TE)
+#   p_ZNF808
+# }
 
 ###########################################
 ## plot manhattan, feature, TE (rm KZFP) ##
@@ -1521,7 +1537,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/MappingVariabilit
   TEplotclass <- readRDS(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))
   TEplotfam <- readRDS(here(paste0("gitignore/TEplot_plotfam_", variant, ".RDS")))
   TEslopeAge <- readRDS(here(paste0("gitignore/TEslopeAge", variant, ".RDS")))
-
+  
   ## force identical title / subtitle sizes on every panel
   title_theme <- theme(plot.title    = element_text(size = 13),
                        plot.subtitle = element_text(size = 11))
@@ -1676,7 +1692,7 @@ if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplo
   
   # [1] "Direct test of prothocadherin"
   # observed   expected       fold 
-  # 161.000000  99.380103   1.620043 
+  # 161.000000  99.380074   1.620043 
   # Fisher test:
   #   
   #   Fisher's Exact Test for Count Data
@@ -1685,10 +1701,10 @@ if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplo
   # p-value = 1.029e-08
   # alternative hypothesis: true odds ratio is greater than 1
   # 95 percent confidence interval:
-  #  1.41476     Inf
+  #   1.41476     Inf
   # sample estimates:
-  # odds ratio 
-  #   1.620518 
+  #   odds ratio 
+  # 1.620519 
   
   # --> top99q CpGs are 1.62× enriched at the PCDH clusters (161 observed vs 99 expected)
   # a naive GO enrichment shows a broad neurodevelopmental signature (17 BP terms),
@@ -1703,7 +1719,7 @@ if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplo
   bp_with    <- GO_top99q_CpGs$res_cpg$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
   bp_without <- GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
   setdiff(bp_with, bp_without)
-  # [1] "homophilic cell-cell adhesion" "negative chemotaxis"     
+  # [1] "homophilic cell-cell adhesion"     
   
   cc_with    <- GO_top99q_CpGs$res_cpg$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
   cc_without <- GO_top99q_CpGs$res_cpg_noPCDH$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
@@ -1714,40 +1730,49 @@ if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplo
   mf_without <- GO_top99q_CpGs$res_cpg_noPCDH$MF@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
   setdiff(mf_with, mf_without)
   # 0
+  
+  GO_top99q_CpGs$res_cpg$BP@result %>% 
+    dplyr::filter(p.adjust < 0.05)
+  
+  GO_top99q_CpGs$res_len$BP@result %>% 
+    dplyr::filter(p.adjust < 0.05)
+  
+  GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% 
+    dplyr::filter(p.adjust < 0.05)
 }
 
 ## =============================================================================
 ## KEGG ENRICHMENT — same CpG-density-matched design as the GO block
 ## =============================================================================
 
-## also ran with minimum_CpG_per_cluster <- 2 (in gitignore)
-redoKegg = FALSE
-if (redoKegg == TRUE) {
-  
-  minimum_CpG_per_cluster <- 2
-  
-  # universe = all genes annotated from covered CpGs (entrez), as in GO
-  universe <- annotateCpGs_txdb(
-    clusterCpGs(totalSites, max_gap = 50, min_size = minimum_CpG_per_cluster),
-    tss_window = 10000)
-  
-  # foreground genes (same clustering + annotation as GO)
-  ensg <- annotateCpGs_txdb(clusterCpGs(top99q_CpGs, 50, minimum_CpG_per_cluster), 10000)
-  
-  # CpG-density-matched background (reuse the helper function), then enrichKEGG
-  cpg_count_dt <- cpg_cluster_count_per_gene(totalSites, 50, minimum_CpG_per_cluster, 10000)
-  uni_matched  <- match_universe_by_covariate(ensg, universe, cpg_count_dt, "n_cpg")
-  
-  kk <- enrichKEGG(gene          = as.character(ensg),
-                   universe      = as.character(uni_matched),
-                   organism      = "hsa",
-                   keyType       = "ncbi-geneid",   # entrez ids
-                   pAdjustMethod = "BH",
-                   pvalueCutoff  = 0.05)
-  # translate entrez -> symbol in the geneID column for readable plots
-  setReadable(kk, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
-  # 0 enriched terms found
-}
+# ## also ran with minimum_CpG_per_cluster <- 2 (in gitignore)
+# redoKegg = FALSE
+# if (redoKegg == TRUE) {
+#   
+#   minimum_CpG_per_cluster <- 2
+#   
+#   # universe = all genes annotated from covered CpGs (entrez), as in GO
+#   universe <- annotateCpGs_txdb(
+#     clusterCpGs(totalSites, max_gap = 50, min_size = minimum_CpG_per_cluster),
+#     tss_window = 10000)
+#   
+#   # foreground genes (same clustering + annotation as GO)
+#   ensg <- annotateCpGs_txdb(clusterCpGs(top99q_CpGs, 50, minimum_CpG_per_cluster), 10000)
+#   
+#   # CpG-density-matched background (reuse the helper function), then enrichKEGG
+#   cpg_count_dt <- cpg_cluster_count_per_gene(totalSites, 50, minimum_CpG_per_cluster, 10000)
+#   uni_matched  <- match_universe_by_covariate(ensg, universe, cpg_count_dt, "n_cpg")
+#   
+#   kk <- enrichKEGG(gene          = as.character(ensg),
+#                    universe      = as.character(uni_matched),
+#                    organism      = "hsa",
+#                    keyType       = "ncbi-geneid",   # entrez ids
+#                    pAdjustMethod = "BH",
+#                    pvalueCutoff  = 0.05)
+#   # translate entrez -> symbol in the geneID column for readable plots
+#   setReadable(kk, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
+#   # 0 enriched terms found
+# }
 
 ###########################################
 ## Compare our results with previous MEs ##
@@ -1799,7 +1824,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
   MEsetdt <- make_MEsetdt(sets, GR = table3layers_coveredIn3)
   
   MEsetdt <- na.omit(MEsetdt)
-  nrow(MEsetdt) ## 52.244
+  nrow(MEsetdt) ## 52.253
   
   # Set controls as baseline
   MEsetdt[, ME := relevel(factor(ME), ref = "mQTLcontrols")]

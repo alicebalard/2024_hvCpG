@@ -19,7 +19,7 @@ if (!exists("previousSIVprepared")) {
   source(here("B_MultiTissues/03_exploreResults/prepPreviousSIV.R"))}
 #####################################################################
 
-variant <- "noFilter"    # was "SNPrm"  -> reads .../Atlas/noFilter results
+variant <- "noFilter"
 prep_dir <- here("gitignore/resultsAtlasPrepared", variant)
 fr <- function(f) readRDS(file.path(prep_dir, f)) # short reader
 
@@ -69,11 +69,14 @@ if (table3layers_coveredIn3_saved == FALSE){
     savePrepedAtlasFile(subdir, p0 = "0_8", p1 = "0_65", variant = variant)
   }
   
-  # Saved:
-  # /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_12_endo.rds
-  # /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_13_meso.rds
-  # /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_14_ecto.rds
-  # /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_atlas_general.rds
+  # OK   12_endo - 96 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_12_endo.rds
+  # OK   13_meso - 98 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_13_meso.rds
+  # OK   14_ecto - 105 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_14_ecto.rds
+  # OK   atlas_general - 93 batches.
+  # saved: /home/alice/Documents/Research/GIT/2024_hvCpG/gitignore/resultsAtlasPrepared/noFilter/fullres_0_8p0_0_65p1_atlas_general.rds
   
   ################################################################################
   ## Load layer-specific analyses                                               ##
@@ -159,7 +162,7 @@ if (table3layers_coveredIn3_saved == FALSE){
 ################################## CHECKPOINT ##################################
 ################################################################################
 
-load(here("gitignore/table3layers_coveredIn3_noFilter_11_11_26.Rda"))
+load(here("gitignore/table3layers_coveredIn3_noFilter_30_11_26.Rda"))
 
 ################################################
 ## Get the top 99% quantile for logBF_per_ds ##
@@ -179,7 +182,7 @@ message(paste0("Total top99q CpG sites: ", length(top99q_CpGs), " (",
 ## Enrichement in SD-ASM regions ##
 ###################################
 NOTtop99q <- table3layers_coveredIn3$chr_pos[!table3layers_coveredIn3$chr_pos %in% top99q_CpGs]
-source(here("gitignore/sdasm_all_chr_pos.txt")) 
+sdasm <- readLines(here("gitignore/sdasm_all_chr_pos.txt"))
 
 ## Are hypervariable CpGs more likely to sit in SD-ASM regions than other covered CpGs?
 
@@ -215,8 +218,11 @@ sdasm_fisher <- function(region_gr, label) {
   )
 }
 
+SDASM_GR <- readRDS(here("gitignore/SDASM_GR.rds"))
+
 # --- 1. overall SD-ASM (any classification) ---
 res_all <- sdasm_fisher(reduce(SDASM_GR), "SD-ASM (all)")
+res_all
 #               set fg_in fg_total   bg_in bg_total    fg_frac    bg_frac odds_ratio conf_low conf_high        pvalue
 #   1: SD-ASM (all) 16207   230361 1347478 22805665 0.07035479 0.05908523   1.205167 1.185887  1.224695 4.136448e-109
 
@@ -265,8 +271,8 @@ res_snp <- data.table(
   conf_low = ft_snp$conf.int[1], conf_high = ft_snp$conf.int[2],
   pvalue = ft_snp$p.value)
 print(res_snp)
-#                       set fg_in fg_total bg_in bg_total    fg_frac     bg_frac odds_ratio conf_low conf_high pvalue
-#   1: SNP (1000G MAF>0.01)  2538   230361 37525 22805665 0.01101749 0.001645425    6.75919 6.489171  7.039012      0
+#                       set  fg_in fg_total   bg_in bg_total   fg_frac    bg_frac odds_ratio conf_low conf_high pvalue
+#   1: SNP (1000G MAF>0.01) 116165   230361 1397320 22805665 0.5042737 0.06127074   15.58291 15.45101  15.72035      0
 
 ###########################################################
 ## Combined summary: how much of the UNFILTERED top 1% hv ##
@@ -280,7 +286,7 @@ summary_tab <- rbind(
               odds_ratio, pvalue)])
 print(summary_tab)
 #                     set n_top1pc_in pct_of_top1pc odds_ratio        pvalue
-# 1: SNP (1000G MAF>0.01)        2538      1.101749   6.759190  0.000000e+00
+# 1: SNP (1000G MAF>0.01)      116165     50.427373  15.582911  0.000000e+00
 # 2:         SD-ASM (all)       16207      7.035479   1.205167 4.136448e-109
 
 cat(sprintf(
@@ -290,6 +296,5 @@ cat(sprintf(
   format(res_all$fg_in, big.mark=","), 100*res_all$fg_in/fg_tot, res_all$odds_ratio))
 
 # UNFILTERED top 1% hv CpGs: 230,361
-# in SNPs   : 2,538 (1.1%)  OR = 6.76
+# in SNPs   : 116,165 (50.4%)  OR = 15.58
 # in SD-ASM : 16,207 (7.0%)  OR = 1.21
-

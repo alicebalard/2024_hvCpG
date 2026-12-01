@@ -34,6 +34,8 @@ createSDASM_GR <- function(){
 }
 
 SDASM_GR <- createSDASM_GR()
+## Save SDASM_GR
+saveRDS(SDASM_GR, here("gitignore/SDASM_GR.rds"))
 
 ## ─────────────────────────────────────────────────────────────────────────────
 ## Append to SD-ASMprep.R

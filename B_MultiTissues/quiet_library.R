@@ -20,7 +20,8 @@ cran_packages <- c(
   # Stats
   "boot", "emmeans",
   # Reporting
-  "gt", "progress"
+  "gt", "progress",
+  "segmented"
 )
 
 bioc_packages <- c(
