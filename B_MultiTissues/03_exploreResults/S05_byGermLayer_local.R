@@ -22,18 +22,9 @@ variant  <- "SNP_SDASMrm"
 prep_dir <- here("gitignore/resultsAtlasPrepared", variant)
 
 ## Object created in S04 (GRanges of CpGs covered in all 3 layers, with per-layer scores)
-load(here("gitignore/table3layers_coveredIn3_26_08_26.Rda"))
+load(here("gitignore/table3layers_coveredIn3_30_11_26.Rda"))
 dt <- as.data.table(table3layers_coveredIn3)           # one row per covered-in-3 CpG
 setnames(dt, "chr_pos", "chr_pos", skip_absent = TRUE) # ensure chr_pos exists
-
-# category_colours <- c(
-#   "top1pcEctoOnly" = paletteer::paletteer_d("nationalparkcolors::Everglades")[1],
-#   "top1pcEndoOnly" = paletteer::paletteer_d("nationalparkcolors::Everglades")[2],
-#   "top1pcMesoOnly" = paletteer::paletteer_d("nationalparkcolors::Everglades")[3],
-#   "top1pc3layers" = "orange",
-#   "constitutive" = "grey80",
-#   "background" = "black"
-# )
 
 layers_colours <- c(
   "ecto" = paletteer::paletteer_d("nationalparkcolors::Everglades")[1],
@@ -132,15 +123,15 @@ hv_counts <- data.table(
 )
 
 hv_counts
-#                          category        variable       n
-# 1:                    In no layer         hv_none 6723418
+# 
+# 1:                    In no layer         hv_none 6724475
 # 2:                  Mesoderm only    hv_meso_only      63
 # 3:                  Endoderm only    hv_endo_only      18
 # 4:                  Ectoderm only    hv_ecto_only     297
 # 5:            Endoderm + mesoderm     hv_endomeso      39
 # 6:            Endoderm + ectoderm     hv_endoecto      18
 # 7:            Mesoderm + ectoderm     hv_mesoecto       3
-# 8: Endoderm + mesoderm + ectoderm hv_mesoectoendo   60424 
+# 8: Endoderm + mesoderm + ectoderm hv_mesoectoendo   60427
 
 ## =============================================================================
 ## Test overlap between the top in each layer
@@ -210,7 +201,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
     long[, panel := paste0("top", thr, "% ", toupper(focal), " → rank in ", toupper(other))]
     
     ggplot(long, aes(pr_other, panel, fill = focal)) +
-      geom_density_ridges(scale = 1.3, alpha = .7, rel_min_height = 0.01,
+      geom_density_ridges(scale = 1.3, alpha = .8, rel_min_height = 0.01,
                           quantile_lines = F) +
       geom_vline(xintercept = 0.99, linetype = 2, colour = "grey40") +
       scale_x_continuous("Percentile rank in the OTHER layer", labels = scales::percent) +
@@ -397,11 +388,11 @@ test_tab[, `:=`(p_vs_bg = p.adjust(p_vs_bg,"BH"),
                 p_vs_pos = p.adjust(p_vs_pos,"BH"),
                 p_own_gt_other = p.adjust(p_own_gt_other,"BH"))]
 print(test_tab)
-#     category     n  n_bg n_pos median_own median_bg median_pos p_vs_bg      p_vs_pos p_own_gt_other
-# 1: meso_only    63     0   980  0.6794972        NA  0.9487253      NA  5.502890e-26   9.909766e-08
-# 2: endo_only    18     0   980  0.6697061        NA  0.9410914      NA  8.959902e-11   6.582642e-02
-# 3: ecto_only   297     0   980  0.3951251        NA  0.9411471      NA 3.725522e-102   1.165062e-05
-# 4:  endomeso     5     0   980  0.9189015        NA  0.9364590      NA  4.624837e-02   9.375000e-02
+# category     n  n_bg n_pos median_own median_bg median_pos p_vs_bg     p_vs_pos p_own_gt_other
+# 1: meso_only    63     1   465  0.6794972 0.3049563  0.9482212      NA 1.102021e-24   9.909766e-08
+# 2: endo_only    18     1   465  0.6697061 0.2885093  0.9395417      NA 2.673915e-10   6.582642e-02
+# 3: ecto_only   296     1   465  0.3965147 0.0377322  0.9419093      NA 1.544402e-82   1.114526e-05
+# 4:  endomeso     5     1   465  0.9189015 0.2967328  0.9379466      NA 4.442462e-02   9.375000e-02
 
 ## Is the restricted categories' LOWER concordance vs the systemic hv control 
 ## (~0.94) just an effect of testing FEWER CpGs?      
@@ -431,11 +422,11 @@ downsample_check <- rbindlist(lapply(names(own_layers), function(cat){
 }))
 print(downsample_check, digits = 3)
 
-#     category     n median_own median_systemic_full systemic_at_n sys_lo sys_hi below_systemic
-# 1: meso_only    63      0.679                0.949         0.948  0.932  0.961           TRUE
-# 2: endo_only    18      0.670                0.941         0.938  0.904  0.963           TRUE
-# 3: ecto_only   297      0.395                0.941         0.941  0.932  0.951           TRUE
-# 4:  endomeso     5      0.919                0.936         0.931  0.861  0.971          FALSE
+# category     n median_own median_systemic_full systemic_at_n sys_lo sys_hi below_systemic
+# 1: meso_only    63      0.679                0.948         0.948  0.931  0.961           TRUE
+# 2: endo_only    18      0.670                0.940         0.937  0.899  0.963           TRUE
+# 3: ecto_only   296      0.397                0.942         0.942  0.936  0.948           TRUE
+# 4:  endomeso     5      0.919                0.938         0.931  0.854  0.971          FALSE
 
 # NB. For every category the median per-CpG donor count is identical between the 
 # restricted set and the systemic control in the same layer(s)
@@ -509,6 +500,12 @@ fwrite(candidates, here("B_MultiTissues/dataOut/S05_layerSpecific_candidates_ann
 message(sprintf("Wrote %d candidate CpGs", nrow(candidates)))
 print(candidates[, .(n = .N, n_concordant = sum(concordant),
                      n_in_TE = sum(in_TE)), by = category])
+# category     n n_concordant n_in_TE
+# 1: ecto_only   297          120     110
+# 2: endo_only    18           11      13
+# 3:  endomeso    39            5      24
+# 4: meso_only    63           48      24
+
 ## quick peek at the strongest per category
 print(candidates[concordant == TRUE, head(.SD, 5),
                  by = category, .SDcols = c("cpg_site","gene","feature","in_TE","own")])

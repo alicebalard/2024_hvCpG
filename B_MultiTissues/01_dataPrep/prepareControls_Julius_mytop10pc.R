@@ -120,8 +120,8 @@ GoDMC.df <- GoDMC.df %>%
   left_join(., annot_450k.df, by = "cpg_name")
 
 # check that all positions annotated - nrow should be 0, all correct
-GoDMC.df %>% filter(is.na(cpg_pos)) %>% nrow(.)
-GoDMC.df %>% filter(is.na(cpg_chr))  %>% nrow(.)
+GoDMC.df %>% filter(is.na(cpg_pos)) %>% nrow(.) #0
+GoDMC.df %>% filter(is.na(cpg_chr))  %>% nrow(.) #0
 
 GoDMC.df$cpg_clust <- bumphunter::clusterMaker(chr =GoDMC.df$cpg_chr, pos = GoDMC.df$cpg_pos,
                                                maxGap = 1e4, assumeSorted = F)
