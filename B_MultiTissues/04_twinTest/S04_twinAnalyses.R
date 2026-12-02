@@ -22,8 +22,8 @@ if (!exists("previousSIVprepared"))source(here("B_MultiTissues/03_exploreResults
 ## ===========================================================================================
 # TISSUE SWITCH — the ONE line to change to run the other tissue
 ## ===========================================================================================
-TISSUE <- "Blood"
-# TISSUE <- "Adipose"
+# TISSUE <- "Blood"
+TISSUE <- "Adipose"
 
 ## ---------------- shared parameters (tissue-independent) ----------------
 tabRDS  <- here("gitignore/table3layers_coveredIn3dt.RDS")
@@ -604,7 +604,30 @@ wp2 <- d[, if (.N == 2L) .(wd = ((beta[1] - beta[2])^2 - noise[1] - noise[2]) / 
 pp2 <- dcast(wp2[, .(w = mean(wd)), by = .(pair_id, zygosity, set)],
              pair_id + zygosity ~ set, value.var = "w")
 wilcox.test(pp2$ME, pp2$control, paired = TRUE, alternative = "greater")
+
+## Blood
+# Wilcoxon signed rank exact test
+# 
+# data:  pp2$ME and pp2$control
+# V = 44, p-value = 0.05273
+# alternative hypothesis: true location shift is greater than 0
+
+## Adipose
+# data:  pp2$ME and pp2$control
+# V = 71, p-value = 0.04016
+# alternative hypothesis: true location shift is greater than 0
+
 pp2[, .(ME = mean(ME), control = mean(control)), by = zygosity]
+
+## Blood
+#    zygosity          ME      control
+# 1:       DZ 0.002958039 0.0013394608
+# 2:       MZ 0.001721689 0.0004903401
+
+## Adipose
+#    zygosity          ME       control
+# 1:       DZ 0.013978603 -0.0017228879
+# 2:       MZ 0.004576666  0.0001275045
 
 ################################################################################
 #### PART II. Hannon et al 2018 data ###########################################
@@ -825,6 +848,12 @@ comp.df %>% group_by(category) %>%
             median_godmc = median(godmc_total, na.rm = TRUE),   # detected
             median_ace   = median(ace_A_prop,  na.rm = TRUE),   # total
             median_gap   = median(gap,         na.rm = TRUE))   # undetected genetic
+
+#   category             n median_godmc median_ace median_gap
+# 1 other CpG       151570       0.0126      0.171      0.150
+# 2 matched control  14847       0.0189      0.197      0.169
+# 3 hvCpG            14847       0.0189      0.373      0.341
+
 
 ## ──────────────────────────────────────────────────────────────────────────
 ## E. Scatter: detected (GoDMC) vs total (ACE), both as proportion of variance.

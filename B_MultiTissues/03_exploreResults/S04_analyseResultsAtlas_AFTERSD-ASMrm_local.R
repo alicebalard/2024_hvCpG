@@ -2297,18 +2297,18 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/KesslerSIVpercent
 
 # getEnrichCentroTelo()
 # ── Centromere ──
-# hvCpGs in region:      3541 / 202467 (1.75%)
-# Background in region:  187301 / 20246679 (0.93%)
-# Fold enrichment:       1.88
-# Fisher p (one-sided):  2.290384e-257
-# Odds ratio:            1.91
+# top-1% hvCpGs in region:      3541 / 202493 (1.75%) 
+# Background in region:  187333 / 20249285 (0.93%) 
+# Fold enrichment:       1.88 
+# Fisher p (one-sided):  3.042885e-257 
+# Odds ratio:            1.91 
 # 
 # ── Subtelomere (1Mb) ──
-# hvCpGs in region:      3841 / 202467 (1.9%)
-# Background in region:  417898 / 20246679 (2.06%)
-# Fold enrichment:       0.92
-# Fisher p (one-sided):  1
-# Odds ratio:            0.92
+# top-1% hvCpGs in region:      3841 / 202493 (1.9%) 
+# Background in region:  417914 / 20249285 (2.06%) 
+# Fold enrichment:       0.92 
+# Fisher p (one-sided):  1 
+# Odds ratio:            0.92 
 
 ########################################
 ## Exploratory test of specific genes ##
@@ -2319,59 +2319,59 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/KesslerSIVpercent
 # Thra: chr 17 40062193 - 40093867 
 # Pdk4: chr 7 95583499 - 95596516
 
-## genes already in hg38
-genes <- GRanges(
-  seqnames = c("chr12", "chr17", "chr7"),
-  ranges   = IRanges(start = c(120978543, 40062193, 95583499),
-                     end   = c(121002512, 40093867, 95596516)),
-  gene     = c("Hnf1a", "Thra", "Pdk4"))
-
-## overlap with the CpG table and average the percentile per gene
-ov <- findOverlaps(genes, table3layers_coveredIn3, ignore.strand = TRUE)
-dt <- data.table(
-  gene = genes$gene[queryHits(ov)],
-  pct  = table3layers_coveredIn3$percentile_logBF_per_ds_allLayers[subjectHits(ov)])
-
-res <- dt[, .(n_CpG = .N,
-              mean_percentile   = mean(pct),
-              median_percentile = median(pct)), by = gene]
+# ## genes already in hg38
+# genes <- GRanges(
+#   seqnames = c("chr12", "chr17", "chr7"),
+#   ranges   = IRanges(start = c(120978543, 40062193, 95583499),
+#                      end   = c(121002512, 40093867, 95596516)),
+#   gene     = c("Hnf1a", "Thra", "Pdk4"))
+# 
+# ## overlap with the CpG table and average the percentile per gene
+# ov <- findOverlaps(genes, table3layers_coveredIn3, ignore.strand = TRUE)
+# dt <- data.table(
+#   gene = genes$gene[queryHits(ov)],
+#   pct  = table3layers_coveredIn3$percentile_logBF_per_ds_allLayers[subjectHits(ov)])
+# 
+# res <- dt[, .(n_CpG = .N,
+#               mean_percentile   = mean(pct),
+              # median_percentile = median(pct)), by = gene]
 
 ##############################################################################################################
 ## Detect if there are regions of x contiguous (<50bp) CpGs or more in each genes with a percentile above y ##
 ##############################################################################################################
 
-## parameters
-y      <- 90    # percentile threshold (keep CpGs strictly above this)
-x      <- 3     # minimum CpGs in a cluster
-maxgap <- 50    # consecutive high CpGs must be < maxgap bp apart
-
-## 1. CpGs inside each gene, tagged with gene + position + percentile
-ov  <- findOverlaps(genes, table3layers_coveredIn3, ignore.strand = TRUE)
-cpg <- data.table(
-  gene = genes$gene[queryHits(ov)],
-  chr  = as.character(seqnames(table3layers_coveredIn3))[subjectHits(ov)],
-  pos  = start(table3layers_coveredIn3)[subjectHits(ov)],
-  pct  = table3layers_coveredIn3$percentile_logBF_per_ds_allLayers[subjectHits(ov)])
-
-## 2. keep high CpGs, cluster by <maxgap spacing within each gene
-hi <- cpg[pct > y]
-setorder(hi, gene, pos)
-hi[, gap   := pos - data.table::shift(pos), by = gene]
-hi[, clust := cumsum(is.na(gap) | gap >= maxgap), by = gene]
-
-## 3. summarise each cluster, keep those with >= x CpGs
-clusters <- hi[, .(n_CpG    = .N,
-                   start    = min(pos),
-                   end      = max(pos),
-                   span_bp  = max(pos) - min(pos),
-                   mean_pct = mean(pct)), by = .(gene, chr, clust)]
-clusters_pass <- clusters[n_CpG >= x]
-clusters_pass[]        # the actual high-density regions, with coordinates
-
-## 4. per-gene yes/no answer
-res <- clusters_pass[, .(has_cluster      = TRUE,
-                         n_clusters       = .N,
-                         max_cluster_size = max(n_CpG)), by = gene]
-res <- res[data.table(gene = genes$gene), on = "gene"]
-res[is.na(has_cluster), `:=`(has_cluster = FALSE, n_clusters = 0L, max_cluster_size = 0L)]
-res[]
+# ## parameters
+# y      <- 90    # percentile threshold (keep CpGs strictly above this)
+# x      <- 3     # minimum CpGs in a cluster
+# maxgap <- 50    # consecutive high CpGs must be < maxgap bp apart
+# 
+# ## 1. CpGs inside each gene, tagged with gene + position + percentile
+# ov  <- findOverlaps(genes, table3layers_coveredIn3, ignore.strand = TRUE)
+# cpg <- data.table(
+#   gene = genes$gene[queryHits(ov)],
+#   chr  = as.character(seqnames(table3layers_coveredIn3))[subjectHits(ov)],
+#   pos  = start(table3layers_coveredIn3)[subjectHits(ov)],
+#   pct  = table3layers_coveredIn3$percentile_logBF_per_ds_allLayers[subjectHits(ov)])
+# 
+# ## 2. keep high CpGs, cluster by <maxgap spacing within each gene
+# hi <- cpg[pct > y]
+# setorder(hi, gene, pos)
+# hi[, gap   := pos - data.table::shift(pos), by = gene]
+# hi[, clust := cumsum(is.na(gap) | gap >= maxgap), by = gene]
+# 
+# ## 3. summarise each cluster, keep those with >= x CpGs
+# clusters <- hi[, .(n_CpG    = .N,
+#                    start    = min(pos),
+#                    end      = max(pos),
+#                    span_bp  = max(pos) - min(pos),
+#                    mean_pct = mean(pct)), by = .(gene, chr, clust)]
+# clusters_pass <- clusters[n_CpG >= x]
+# clusters_pass[]        # the actual high-density regions, with coordinates
+# 
+# ## 4. per-gene yes/no answer
+# res <- clusters_pass[, .(has_cluster      = TRUE,
+#                          n_clusters       = .N,
+#                          max_cluster_size = max(n_CpG)), by = gene]
+# res <- res[data.table(gene = genes$gene), on = "gene"]
+# res[is.na(has_cluster), `:=`(has_cluster = FALSE, n_clusters = 0L, max_cluster_size = 0L)]
+# res[]
