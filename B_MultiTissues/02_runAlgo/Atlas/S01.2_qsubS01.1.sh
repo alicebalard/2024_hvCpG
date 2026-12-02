@@ -9,6 +9,11 @@
 #$ -R y
 #$ -t 1-120 ## to accomodate also tests with more CpGs covered
 
+## How to submit to run all cases:
+## qsub -v VARIANT=noSNP        S01.2_qsubS01.1.sh
+## qsub -v VARIANT=noSNPnoSDASM S01.2_qsubS01.1.sh
+## qsub -v VARIANT=noFilter     S01.2_qsubS01.1.sh
+
 # ---- Config ----
 CHUNK_SIZE=250000 ## what is the size of the chunk per array task
 BATCH_SIZE=5000 ## how many CpGs are loaded at once
@@ -16,25 +21,29 @@ RSCRIPT="/SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/02
 
 echo "**** Job $JOB_NAME.$SGE_TASK_ID started at $(date) ****"
 
-# ---- pick the run variant here ----
+# ---- run variant: set via  qsub -v VARIANT=...  (default noSNPnoSDASM) ----
+VARIANT="${VARIANT:-noSNPnoSDASM}"     # one of: noSNP | noSNPnoSDASM | noFilter
 
-## 2 others done, do the no filter now
-DATA_SUFFIX="_noFilter"     # "" SNP-only | "_noSDASM" SNP+SD-ASM | "_noFilter" nothing removed
-RES_SUBDIR="noFilter"       # "SNPrm"     | "SNP_SDASMrm"          | "noFilter"
+case "$VARIANT" in
+  noSNP)                               # SNPs removed  (prep folders output_*_noSNP)
+    DATA_SUFFIX="_noSNP";        RES_SUBDIR="SNPrm"
+    ANALYSES=("atlas_general" "12_endo" "13_meso" "14_ecto") ;;
+  noSNPnoSDASM)                        # SNPs + SD-ASM removed
+    DATA_SUFFIX="_noSNPnoSDASM"; RES_SUBDIR="SNP_SDASMrm"
+    ANALYSES=("atlas_general" "02_rmMultSamples" "12_endo" "12_2_endo6gp" "13_meso" "13_2_meso6gp" "14_ecto") ;;
+  noFilter)                            # nothing removed
+    DATA_SUFFIX="_noFilter";     RES_SUBDIR="noFilter"
+    ANALYSES=("atlas_general" "12_endo" "13_meso" "14_ecto") ;;
+  *) echo "ERROR: VARIANT must be noSNP|noSNPnoSDASM|noFilter (got '$VARIANT')" >&2; exit 1 ;;
+esac
 
-## 3 layers individually, with higher thresholds
 P0=0.80
 P1=0.65
 MININD=3
-for ANALYSIS in  "atlas_general" "12_endo" "13_meso" "14_ecto"; do
-    echo "[INFO] Running analysis: $ANALYSIS"
-    Rscript $RSCRIPT $ANALYSIS $SGE_TASK_ID $CHUNK_SIZE $BATCH_SIZE $P0 $P1 $MININD "$DATA_SUFFIX" "$RES_SUBDIR"
+
+for ANALYSIS in "${ANALYSES[@]}"; do
+    echo "[INFO] Running variant=$VARIANT analysis=$ANALYSIS"
+    Rscript "$RSCRIPT" "$ANALYSIS" "$SGE_TASK_ID" "$CHUNK_SIZE" "$BATCH_SIZE" "$P0" "$P1" "$MININD" "$DATA_SUFFIX" "$RES_SUBDIR"
 done
-
-#for ANALYSIS in  "atlas_general" "02_rmMultSamples" "12_endo" "13_meso" "14_ecto" "12_2_endo6gp" "13_2_meso6gp"; do
-#    echo "[INFO] Running analysis: $ANALYSIS"
-#    Rscript $RSCRIPT $ANALYSIS $SGE_TASK_ID $CHUNK_SIZE $BATCH_SIZE $P0 $P1 $MININD "$DATA_SUFFIX" "$RES_SUBDIR"
-#done
-
 
 echo "**** Job $JOB_NAME.$SGE_TASK_ID finished at $(date) ****"

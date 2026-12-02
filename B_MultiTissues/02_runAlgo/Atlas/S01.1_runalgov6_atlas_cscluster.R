@@ -13,8 +13,8 @@ batch_size <- as.integer(args[4]) ## how many CpGs are loaded at once
 p0 <- as.numeric(args[5])
 p1 <- as.numeric(args[6])
 minind <- as.numeric(args[7]) ## set to 3 for non pairs
-data_suffix <- ifelse(length(args) >= 8, args[8], "")          # "" or "_noSDASM"
-res_subdir  <- ifelse(length(args) >= 9, args[9], "SNPrm")     # "SNPrm" or "SNP_SDASMrm"
+data_suffix <- ifelse(length(args) >= 8, args[8], "")          # "_noSNP" | "_noSNPnoSDASM" | "_noFilter"
+res_subdir  <- ifelse(length(args) >= 9, args[9], "SNPrm")     # "SNPrm"  | "SNP_SDASMrm"    | "noFilter"
 
 # data: output_<analysis><suffix>   (e.g. output_13_meso  OR  output_13_meso_noSDASM)
 data_dir <- file.path("/SAN/ghlab/epigen/Alice/hvCpG_project/data/WGBS_human/AtlasLoyfer",
