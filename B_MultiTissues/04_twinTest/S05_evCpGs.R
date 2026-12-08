@@ -25,8 +25,8 @@ nrow(y2) # 91
 ## Plot
 med1   <- median(y1$percentile_logBF_per_ds_allLayers, na.rm = TRUE)
 med2   <- median(y2$percentile_logBF_per_ds_allLayers, na.rm = TRUE)
-med1 # 90.39304
-med2 # 95.37517
+med1 # 90.39252
+med2 # 95.37475
 
 ## Prepare plot with both full and replicated
 cols <- c("Blood" = "grey60", "Replicated in blood & adipose tissue" = "#B2182B")

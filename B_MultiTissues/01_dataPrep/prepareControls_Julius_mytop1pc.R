@@ -23,22 +23,34 @@ library(here)
 # Julius homemade function:
 '%!in%' <- function(x,y)!('%in%'(x,y))
 
-## 1. Load my top 10% hv CpG
-
+## 1. Load my targets (top 1% hvCpG or top 10% or else)
 load(here(paste0("gitignore/table3layers_coveredIn3_30_11_26.Rda")))
-top90q <- quantile(table3layers_coveredIn3$logBF_per_ds_allLayers, probs = 0.90, na.rm = FALSE)
-top90q_CpGs <- table3layers_coveredIn3[table3layers_coveredIn3$logBF_per_ds_allLayers >= top90q, ]$chr_pos
-## NB: on hg38
 
-length(top90q_CpGs)
-# 2,024,929
+target = "top1pc"
+
+if (target == "top10pc"){
+  x <- quantile(table3layers_coveredIn3$logBF_per_ds_allLayers, probs = 0.90, na.rm = FALSE)
+  target_CpGs <- table3layers_coveredIn3[table3layers_coveredIn3$logBF_per_ds_allLayers >= x, ]$chr_pos
+  ## NB: on hg38
+  
+  length(target_CpGs)
+  # 2,024,929
+} else if (target == "top1pc"){
+  x <- quantile(table3layers_coveredIn3$logBF_per_ds_allLayers, probs = 0.99, na.rm = FALSE)
+  target_CpGs <- table3layers_coveredIn3[table3layers_coveredIn3$logBF_per_ds_allLayers >= x, ]$chr_pos
+  ## NB: on hg38
+  
+  length(target_CpGs)
+  # 202,493
+}
 
 source(here("B_MultiTissues/03_exploreResults/makeProbes2GenDictionary.R"))
 
-top90q_CpGs_probes <- na.omit(dico$CpG[match(top90q_CpGs, dico$chrpos_hg38)])
-length(top90q_CpGs_probes) ## 60,761
-length(top90q_CpGs) ## 2,024,929
+target_CpGs_probes <- na.omit(dico$CpG[match(target_CpGs, dico$chrpos_hg38)])
+length(target_CpGs_probes)
+length(target_CpGs)
 
+# 2,058 of my 202,493 top 1% hvCpGs are covered in the 450k array
 # 60,761 of my 2,024,929 top 10% hvCpGs are covered in the 450k array
 
 # 2. Load GoDMC summary‐level mQTL data
@@ -75,7 +87,14 @@ length(top90q_CpGs) ## 2,024,929
 #  
 filtered_goDMC <- read.csv(here("B_MultiTissues/01_dataPrep/prepDatasetsMaria_LSHTMserver/filtered_goDMC.csv"))
 
-table(top90q_CpGs_probes %in% filtered_goDMC$cpg) # 16351 probes
+table(target_CpGs_probes %in% filtered_goDMC$cpg)
+# top 10%:
+# FALSE  TRUE 
+# 44410 16351
+
+# top 1%:
+# FALSE  TRUE 
+# 1877   181 
 
 nrow(filtered_goDMC) # 271724
 
@@ -100,11 +119,14 @@ snp_freq_per_cpg.df <- GoDMC.df %>%
   pivot_wider(names_from = cistrans, values_from = snp_freq, values_fill = list(snp_freq = 0)) %>% # if no snps for cis or trans make frequency 0
   dplyr::rename(cis_snp_freq = cis, trans_snp_freq = trans)
 
-# 5. Subset data for my top 10% hv CpGs
+# 5. Subset data for my top hv CpGs
 hvCpG_sumstats.df <- GoDMC.df %>% 
-  filter(cpg_name %in% unique(top90q_CpGs_probes))
+  filter(cpg_name %in% unique(target_CpGs_probes))
 
-length(unique(hvCpG_sumstats.df$cpg_name)) # 16351
+length(unique(hvCpG_sumstats.df$cpg_name)) 
+
+# 1%: 181
+# 10%: 16351
 
 # 6. Identify “potential controls”
 # here filter the GoDMC.df for controls that are not in the same cluster as my target CpGs, at least 10 kb away 
@@ -128,7 +150,7 @@ GoDMC.df$cpg_clust <- bumphunter::clusterMaker(chr =GoDMC.df$cpg_chr, pos = GoDM
 
 #filter out clusters of our target CpGs
 hvCpG_clust.vec <- GoDMC.df %>% 
-  filter(cpg_name %in% top90q_CpGs_probes) %>%  
+  filter(cpg_name %in% target_CpGs_probes) %>%  
   distinct(cpg_clust) %>% 
   pull(cpg_clust)
 
@@ -136,8 +158,8 @@ hvCpG_clust.vec <- GoDMC.df %>%
 potential_controls.df <- GoDMC.df %>% 
   filter(cpg_clust %!in% hvCpG_clust.vec) 
 
-length(unique(potential_controls.df$cpg_name)) # check number of potential controls: 96541
-length(intersect(potential_controls.df$cpg_name, top90q_CpGs_probes)) # no hvCpGs intersect potential controls 
+length(unique(potential_controls.df$cpg_name)) # check number of potential controls
+length(intersect(potential_controls.df$cpg_name, target_CpGs_probes)) # no hvCpGs intersect potential controls 
 
 # 7. Join SNP frequency & variance info
 # Both hvCpGs and potential controls get their cis/trans SNP frequency and mean variance explained.
@@ -180,7 +202,7 @@ hvCpG_nomatch.list <- sapply(unique(names(hvCpG_w_match_control_snp_freq.list)),
 })
 
 hvCpG_nomatch_names.vec <- names( which(hvCpG_nomatch.list == 0))
-length(hvCpG_nomatch_names.vec) ## 1
+length(hvCpG_nomatch_names.vec) ## 0 or 1
 
 # filter out hvCpG without control 
 hvCpG_sumstats.list <- hvCpG_sumstats.list[which(names(hvCpG_sumstats.list) %!in% hvCpG_nomatch_names.vec)]
@@ -303,12 +325,18 @@ nr_hvCpGs_postmatch.value <- nrow(hvCpG_w_matched_control.df)
 
 # get number of hvCpGs that cannot be matched 
 hvCpG_loss.value <- nr_hvCpGs_postmatch.value - nr_hvCpGs_prematch.value
-hvCpG_loss.value # -56
+hvCpG_loss.value # -1 (1%) or -56 (10%)
 
 # check how many hvCpGs could be matched and number of controls - should be equal : 3644
 hvCpG_w_matched_control.df %>% 
   summarise(hvCpG_freq = n_distinct(hvCpG_name), 
             controlCpG_freq = n_distinct(controlCpG_name))
+
+# 1%
+#   hvCpG_freq controlCpG_freq
+# 1        180             180
+
+# 10%
 # hvCpG_freq controlCpG_freq
 # 1      16294           16294
 
@@ -334,7 +362,6 @@ snp_per_cpg_controlmatch.df <- GoDMC.df %>%
                               levels = c("Total", "Cis", "Trans")))
 
 # 9. Validate matching
-
 snp_per_cpg_controlmatch.df %>% 
   ggplot() + 
   geom_histogram(aes(x = freq, fill = hvCpG_or_control), position = "dodge") + 
@@ -403,9 +430,12 @@ all_meanvar.df %>%
     fill = "CpG Category"
   )
 
-nrow(hvCpG_w_matched_control.df) ## 16294 match/control
+nrow(hvCpG_w_matched_control.df) 
+
+# 1%: 180 match/control
+# 10%: 16294 match/control
 
 #save the dataframe of hvCpGs and matched controls 
 write_delim(hvCpG_w_matched_control.df, file =
-              here("B_MultiTissues/01_dataPrep/cistrans_GoDMC_mytop10pchv_matched_control.txt"),
+              here(paste0("B_MultiTissues/01_dataPrep/cistrans_GoDMC_my", target, "hv_matched_control.txt")),
                    col_names = T, quote = "needed")
