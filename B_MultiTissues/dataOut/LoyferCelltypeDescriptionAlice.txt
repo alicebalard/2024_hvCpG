@@ -1,0 +1,84 @@
+arget CpGs: 20,249,285
+  Loaded 29,401,795 CpG sites from CpG.bed.gz
+Matched 20,249,285 / 20,249,285 CpGs.
+  Warning: 44 duplicate sample IDs; keeping last occurrence.
+  Mapped 209 unique sample IDs -> beta files.
+Cell types: 77
+  [1/77] Abdominal Subcut. - Adipocytes: 3 people
+  [2/77] Ad-dermal - Fibroblast: 1 people
+  [3/77] Aorta - Endothelium: 2 people
+  [4/77] Aorta - Smooth muscle: 1 people
+  [5/77] Bladder - Epithelium: 4 people
+  [6/77] Bladder - Smooth muscle: 1 people
+  [7/77] Blood - B cells: 3 people
+  [8/77] Blood - Granulocytes: 3 people
+  [9/77] Blood - Memory B cells: 2 people
+  [10/77] Blood - Monocytes: 3 people
+  [11/77] Blood - NK: 3 people
+  [12/77] Blood - Naïve T cells CD4: 1 people
+  [13/77] Blood - Naïve T cells CD8: 2 people
+  [14/77] Blood - T (CD3+) cells: 2 people
+  [15/77] Blood - T central memory CD4: 3 people
+  [16/77] Blood - T cytotoxic (CD8+) cells: 3 people
+  [17/77] Blood - T effector cell CD8: 3 people
+  [18/77] Blood - T effector memory CD4: 3 people
+  [19/77] Blood - T effector memory CD8: 2 people
+  [20/77] Blood - T helper(CD4+) cells: 3 people
+  [21/77] Bone - Osteoblasts: 1 people
+  [22/77] Bone marrow - Erythrocyte progenitors: 3 people
+  [23/77] Brain - Neuronal: 7 people
+  [24/77] Brain - Oligodendrocytes: 4 people
+  [25/77] Breast - Basal epithelial: 4 people
+  [26/77] Breast - Luminal epithelial: 3 people
+  [27/77] Bronchial - Smooth muscle: 1 people
+  [28/77] Colon - Endocrine: 3 people
+  [29/77] Colon - Epithelium: 5 people
+  [30/77] Colon - Fibroblast: 2 people
+  [31/77] Colon - Macrophages: 1 people
+  [32/77] Cornary artery - Smooth muscle: 1 people
+  [33/77] Endometrium - Epithelium: 3 people
+  [34/77] Esophagus - Epithelium: 2 people
+  [35/77] Fallopien tubes - Epithelium: 3 people
+  [36/77] Gallbladder - Epithelium: 1 people
+  [37/77] Gastric - Endocrine: 2 people
+  [38/77] Gastric antrum - Epithelium: 3 people
+  [39/77] Gastric body - Epithelium: 3 people
+  [40/77] Gastric fundus - Epithelium: 3 people
+  [41/77] Heart - Cardiomyocyte: 4 people
+  [42/77] Heart - Fibroblast: 4 people
+  [43/77] Jejunum - Endocrine: 1 people
+  [44/77] Jejunum - Epithelium: 1 people
+  [45/77] Kidney glomerular - Endothelium: 3 people
+  [46/77] Kidney glomerular - Epithelium: 1 people
+  [47/77] Kidney glomerular - Podocyte: 2 people
+  [48/77] Kidney tubular - Endothelium: 3 people
+  [49/77] Kidney tubular - Epithelium: 2 people
+  [50/77] Larynx - Epithelium: 1 people
+  [51/77] Liver - Endothelium: 1 people
+  [52/77] Liver - Hepatocyte: 6 people
+  [53/77] Liver - Macrophages: 1 people
+  [54/77] Lung alveolar - Endothelium: 3 people
+  [55/77] Lung alveolar - Epithelium: 3 people
+  [56/77] Lung alveolar - Macrophages: 2 people
+  [57/77] Lung bronchus - Epithelium: 3 people
+  [58/77] Lung interstitial - Macrophages: 3 people
+  [59/77] Lung pleural - Epithelium: 1 people
+  [60/77] Ovary - Epithelium: 1 people
+  [61/77] Pancreas - Acinar: 4 people
+  [62/77] Pancreas - Alpha: 3 people
+  [63/77] Pancreas - Beta: 3 people
+  [64/77] Pancreas - Delta: 3 people
+  [65/77] Pancreas - Duct: 4 people
+  [66/77] Pancreas - Endothelium: 4 people
+  [67/77] Pharynx - Epithelium: 1 people
+  [68/77] Prostate - Epithelium: 4 people
+  [69/77] Prostate - Smooth muscle: 1 people
+  [70/77] Skeletal muscle - Striated muscle: 2 people
+  [71/77] Skin - keratinocyte: 1 people
+  [72/77] Small intestine - Epithelium: 3 people
+  [73/77] Thyroid - Epithelium: 3 people
+  [74/77] Tongue - Epithelium: 3 people
+  [75/77] Tonsil palatine - Epithelium: 3 people
+  [76/77] Tonsil pharyngeal - Epithelium: 2 people
+  [77/77] Vascular saphenous - Endothelium: 3 people
+
