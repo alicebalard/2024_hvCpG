@@ -88,3 +88,7 @@ writeSDASM_blacklist(
 # writeSDASM_blacklist(SDASM_GR, cpg_bed = "/.../CpG.bed.gz",
 #   out_file = here::here("gitignore/sdasm_ubiq_chr_pos.txt"),
 #   classifications = "ubiq.")
+
+# tabSDASM <- read.table(out_file)
+# nrow(tabSDASM)
+# 1,644,398 CpGs

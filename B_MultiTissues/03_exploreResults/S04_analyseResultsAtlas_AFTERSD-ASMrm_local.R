@@ -416,6 +416,10 @@ table3layers_coveredIn3dt[chr_pos %in% mQTLcontrols_hg38, group := "mQTLcontrols
 table3layers_coveredIn3dt[, cum_offset := as.numeric(cum_offset)]
 table3layers_coveredIn3dt[, pos2 := pos + cum_offset]
 
+## Add percentile for logBF
+table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers <- ecdf(
+  table3layers_coveredIn3dt$logBF_per_ds_allLayers)(table3layers_coveredIn3dt$logBF_per_ds_allLayers)*100
+
 #########################################
 ## Save main object for other scripts: ##
 #########################################
@@ -425,11 +429,7 @@ if (!file.exists(here(paste0("gitignore/table3layers_coveredIn3dt.RDS")))){
 ## sent from local to pchuckle
 ## sanput ~/Documents/Research/GIT/2024_hvCpG/gitignore/table3layers_coveredIn3dt.RDS /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/gitignore/.
 
-readRDS("~/Documents/Research/GIT/2024_hvCpG/gitignore/table3layers_coveredIn3dt.RDS")
-
-## Add percentile for logBF
-table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers <- ecdf(
-  table3layers_coveredIn3dt$logBF_per_ds_allLayers)(table3layers_coveredIn3dt$logBF_per_ds_allLayers)*100
+table3layers_coveredIn3dt <- readRDS("~/Documents/Research/GIT/2024_hvCpG/gitignore/table3layers_coveredIn3dt.RDS")
 
 #################################################
 ## Figure "Compare with Derakhshan's results"  ##
@@ -793,6 +793,22 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   md <- as.data.frame(mcols(te_regions))
   sort(tapply(md$kimuraDiv, md$repFamily, median, na.rm = TRUE))
   # SVA/Alu/ERVK youngest ... L2/MIR/CR1 oldest -> correct.
+  
+  ## Age of MER11C:
+  mean(md[md$repName %in% "MER11C","kimuraDiv"], na.rm = T) # 8.379842
+  range(md[md$repName %in% "MER11C","kimuraDiv"], na.rm = T) # 0.00 to 40.98
+  
+  MER11Cplot <- ggplot(md[md$repName %in% "MER11C", ], aes(x = kimuraDiv)) +
+    geom_histogram(binwidth = 1, fill = "steelblue", colour = "white") +
+    labs(
+      title = "Age of MER11C copies",
+      x = "Kimura divergence (%)",
+      y = "Frequency"
+    ) +
+    theme_minimal()
+  ggplot2::ggsave(
+    filename = here::here("B_MultiTissues/dataOut/figures/script04/MER11Cplot.pdf"),
+    plot = MER11Cplot, width = 6, height = 3, dpi = 300, bg = "white")
   
   if (!file.exists(here("gitignore/TEplot_res_dt_fam.RDS"))){
     
