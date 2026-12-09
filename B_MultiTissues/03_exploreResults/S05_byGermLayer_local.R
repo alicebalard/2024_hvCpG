@@ -246,6 +246,12 @@ stopifnot(!any(duplicated(unlist(cat_cpgs))))                 # each CpG in one 
 ## lookup table + the union to extract
 cpg_category <- rbindlist(lapply(names(cat_cpgs),
                                  function(c) data.table(cpg_site = cat_cpgs[[c]], category = c)))
+
+## Save candidates table
+if (!file.exists(here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))){
+  saveRDS(object = cpg_category, file = here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))  
+}
+
 writeLines(unique(cpg_category$cpg_site), here("B_MultiTissues/dataOut/CpG2extractS05.txt"))
 message(sprintf("Wrote %d CpGs to extract", uniqueN(cpg_category$cpg_site)))
 # Wrote 2438 CpGs to extract

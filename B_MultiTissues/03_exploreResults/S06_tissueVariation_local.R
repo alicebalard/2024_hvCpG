@@ -23,26 +23,40 @@ length(table3layers_coveredIn3dt$chr_pos) # 20249285
 ## On pchuckle, calculate SD for all 20249285 CpGs accross their 3 samples or more,
 ## and its percentile within each cell type -- all done in python (S01)
 
-## 1. Write the list of all CpGs (one chr_pos per line, no header)
+## Write the list of all CpGs (one chr_pos per line, no header)
 fwrite(list(table3layers_coveredIn3dt$chr_pos),
        here("gitignore/CpG_all_coveredIn3.txt"), col.names = FALSE)
 ## --> Send to pchuckle gitignore
 
-## Select hv positions with top 1%, top 5%, top 10% scores
+#########################
+## Candidates to check ##
+#########################
+
+## A. Select hv positions with top 1%, top 5%, top 10% scores
 top1pcCpGs <- table3layers_coveredIn3dt$chr_pos[table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers >= 99]
 top5pcCpGs <- table3layers_coveredIn3dt$chr_pos[table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers >= 95]
 top10pcCpGs <- table3layers_coveredIn3dt$chr_pos[table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers >= 90]
 
 rm(table3layers_coveredIn3dt)
 
-## 2. Run on pchuckle. S01 does:
-##    - coverage < 10 -> NA
-##    - every beta file is one sample (samples from the same person NOT merged)
-##    - SD only if >= 3 samples have a value, otherwise NA
-##    - drops cell types with < 3 samples (they would be all NA)
-##    - SD -> percentile within each cell type, against ALL CpGs
-##      (same as ecdf(x)(x) * 100; NA stays NA), rounded DOWN to a whole
-##      number (0-100), so "pct >= 99" is exactly "SD in the top 1%"
+## B. Load germ layer specific hypervariable sites from script 05
+germLayerCandidates <- readRDS(here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))
+table(germLayerCandidates$category) 
+# control_3layers    control_none       ecto_only       endo_only        endoecto 
+# 1000            1000             297              18              18 
+# endomeso       meso_only        mesoecto 
+# 39              63               3 
+## control_none: 1000 random CpGs from each non-layer-specific class (in bottom 50%)
+## control_3layers: hv (in top 1%) in all 3 layers
+
+## Run on pchuckle. S01 does:
+##  - coverage < 10 -> NA
+##  - every beta file is one sample (samples from the same person NOT merged)
+##  - SD only if >= 3 samples have a value, otherwise NA
+##  - drops cell types with < 3 samples (they would be all NA)
+##  - SD -> percentile within each cell type, against ALL CpGs
+##   (same as ecdf(x)(x) * 100; NA stays NA), rounded DOWN to a whole
+##   number (0-100), so "pct >= 99" is exactly "SD in the top 1%"
 
 # source /share/apps/source_files/python/python-3.13.0a6.source
 # cd /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/03_exploreResults
@@ -63,9 +77,8 @@ length(cellTypes) # cell types with >= 3 samples (expect 46)
 ## Index the table by CpG, so any set of targets can be pulled out quickly
 setkey(pctSD, chr_pos)
 
-## Avoid anything that copies the whole table (e.g. pctSD[, ..cellTypes] or
-## lapply over all columns): always subset ROWS first with getTargets(), then work
-## on that small table.
+## Small helper function that pulls out the rows of pctSD for a given list of CpGs, 
+## quickly and without copying the whole table, as a data.table (J() is short for data.table())
 getTargets <- function(cpgs) pctSD[J(cpgs), nomatch = NULL]
 
 ################################################################################
@@ -75,10 +88,10 @@ getTargets <- function(cpgs) pctSD[J(cpgs), nomatch = NULL]
 
 binWidth <- 10  # percentile bin size (e.g. 5 or 10)
 
-## 4. For a set of CpGs, count (CpG x cell type) pairs in each SD percentile bin,
-##    then divide by the number of CpGs -> average number of cell types per CpG.
-##    Column by column with tabulate(), so the table is never reshaped/copied in full.
-##    Percentile 100 (the maximum) goes into the last bin.
+## For a set of CpGs, count (CpG x cell type) pairs in each SD percentile bin,
+## then divide by the number of CpGs -> average number of cell types per CpG.
+## Column by column with tabulate(), so the table is never reshaped/copied in full.
+## Percentile 100 (the maximum) goes into the last bin.
 nBins <- 100 / binWidth
 countPerBin <- function(cpgs) {
   m <- getTargets(cpgs)
@@ -95,20 +108,20 @@ pctBinDT <- rbind(
   data.table(group = "Top 10%", countPerBin(top10pcCpGs)))
 pctBinDT[, group := factor(group, levels = c("Top 1%", "Top 5%", "Top 10%"))]
 
-## 5. Expected for random CpGs: their SD percentiles are spread evenly, so each bin
-##    gets (average number of cell types with an SD per CpG) / number of bins.
-##    pctSD[[ct]] reads one column without copying the table.
+## Expected for random CpGs: their SD percentiles are spread evenly, so each bin
+## gets (average number of cell types with an SD per CpG) / number of bins.
+## pctSD[[ct]] reads one column without copying the table.
 nWithSD <- sum(sapply(cellTypes, function(ct) sum(!is.na(pctSD[[ct]])))) / nrow(pctSD)
 expectedRandomBin <- nWithSD / nBins
 
-## 6. Plot
+## Plot
 plot <- ggplot(pctBinDT, aes(x = bin + binWidth / 2, y = nCellTypes, fill = group)) +
   geom_col(position = "dodge", width = binWidth * 0.9) +
   geom_hline(yintercept = expectedRandomBin, linetype = "dashed", colour = "grey40") +
   scale_x_continuous(breaks = seq(0, 100, by = binWidth)) +
   scale_fill_brewer(palette = "Pastel1") +
   labs(x = "SD percentile (within cell type)",
-       y = "Average number of cell types per CpG in which\nthe top hvCpG fall in a given percentile",
+       y = "Average number of cell types per CpG in which\nthe top hvCpG fall in a given SD percentile",
        fill = "hvCpG score") +
   theme_minimal() +
   theme(legend.position = "inside", 
@@ -156,3 +169,46 @@ cat(sprintf(paste0(
   g(topDT, "Top 5%", "nTop"),  g(topDT, "Top 5%", "pctTop"),
   g(topDT, "Top 10%", "nTop"), g(topDT, "Top 10%", "pctTop"),
   max(lowDT$maxLow), expectedRandomBin))
+
+#################################################
+## Same plot, but for the germlayer candidates ##
+#################################################
+
+## One block per category, using the same countPerBin() as for Fig. 2
+categories <- c("control_none", "ecto_only", "endo_only", "meso_only",
+                "endoecto", "endomeso", "mesoecto", "control_3layers")
+
+## Display names for the categories (edit the right-hand side as you like)
+catLabels <- c(
+  control_none    = "Not hypervariable anywhere",
+  ecto_only       = "Ectoderm hv only",
+  endo_only       = "Endoderm hv only",
+  meso_only       = "Mesoderm hv only",
+  endoecto        = "Endoderm + ectoderm hv",
+  endomeso        = "Endoderm + mesoderm hv",
+  mesoecto        = "Mesoderm + ectoderm hv",
+  control_3layers = "All 3 germ layers hv")
+
+glBinDT <- rbindlist(lapply(categories, function(cat) {
+  cpgs <- germLayerCandidates[category == cat, cpg_site]
+  nFound <- nrow(getTargets(cpgs))   # CpGs present in pctSD
+  data.table(group = sprintf("%s\n(n = %d)", catLabels[[cat]], nFound), countPerBin(cpgs))
+}))
+glBinDT[, group := factor(group, levels = unique(group))]  # keep the order of `categories`
+
+## Plot: one panel per category (8 groups side by side would be too crowded)
+plotGL <- ggplot(glBinDT, aes(x = bin + binWidth / 2, y = nCellTypes, fill = group)) +
+  geom_col(width = binWidth * 0.9) +
+  geom_hline(yintercept = expectedRandomBin, linetype = "dashed", colour = "grey40") +
+  facet_wrap(~ group, ncol = 4) +
+  scale_x_continuous(breaks = seq(0, 100, by = 20)) +
+  scale_fill_brewer(palette = "Pastel1") +
+  labs(x = "SD percentile (within cell type)",
+       y = "Average number of cell types per CpG in which\nthe CpGs fall in a given SD percentile") +
+  theme_minimal() +
+  theme(legend.position = "none")   # the panel titles already name the groups
+plotGL
+
+ggplot2::ggsave(
+  filename = here::here("B_MultiTissues/dataOut/figures/script06/SDaccrossTissues_germLayerCandidates.pdf"),
+  plot = plotGL, width = 10, height = 5)
