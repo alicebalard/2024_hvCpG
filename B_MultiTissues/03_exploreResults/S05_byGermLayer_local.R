@@ -134,6 +134,33 @@ hv_counts
 # 8: Endoderm + mesoderm + ectoderm hv_mesoectoendo   60427
 
 ## =============================================================================
+## Venn diagram: overlap of top-1% hvCpGs between germ layers
+## A CpG is "hv in a layer" if its score is >= that layer's 99th percentile
+## (top_endo / top_meso / top_ecto, defined above).
+## NB. Unlike the hv_* categories above, there is NO condition on the other
+## layers here (no "bottom 50%"), so e.g. "Endoderm only" in the Venn is larger
+## than hv_endo_only.
+## =============================================================================
+
+## 1. One set of CpG IDs per germ layer (data.table treats NA scores as FALSE)
+hv_sets <- list(
+  Endoderm = dt[logBF_per_ds_endo >= top_endo, chr_pos],
+  Mesoderm = dt[logBF_per_ds_meso >= top_meso, chr_pos],
+  Ectoderm = dt[logBF_per_ds_ecto >= top_ecto, chr_pos])
+lengths(hv_sets)   # ~1% of covered CpGs per layer
+
+## 2. Venn diagram: count + % of the union in each region
+venn_plot <- ggVennDiagram::ggVennDiagram(hv_sets, label = "both",
+                                          label_alpha = 0) +   # no box behind labels
+  scale_fill_gradient(low = "white", high = "steelblue") +   # darker = more CpGs
+  theme(legend.position = "none")
+venn_plot
+
+## 3. Save
+ggsave(here("B_MultiTissues/dataOut/figures/script05/vennTop1pcByLayer.pdf"),
+       venn_plot, width = 5, height = 5, bg = "white")
+
+## =============================================================================
 ## Test overlap between the top in each layer
 ## =============================================================================
 
