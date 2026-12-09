@@ -26,11 +26,11 @@ load(here("gitignore/table3layers_coveredIn3_30_11_26.Rda"))
 dt <- as.data.table(table3layers_coveredIn3)           # one row per covered-in-3 CpG
 setnames(dt, "chr_pos", "chr_pos", skip_absent = TRUE) # ensure chr_pos exists
 
-layers_colours <- c(
-  "ecto" = paletteer::paletteer_d("nationalparkcolors::Everglades")[1],
-  "endo" = paletteer::paletteer_d("nationalparkcolors::Everglades")[2],
-  "meso" = paletteer::paletteer_d("nationalparkcolors::Everglades")[3]
-)
+# layers_colours <- c(
+#   "ecto" = paletteer::paletteer_d("nationalparkcolors::Everglades")[1],
+#   "endo" = paletteer::paletteer_d("nationalparkcolors::Everglades")[2],
+#   "meso" = paletteer::paletteer_d("nationalparkcolors::Everglades")[3]
+# )
 
 ## ==============================================================================
 ## Definition of layer-specific HV CpGs
@@ -139,47 +139,56 @@ hv_counts
 
 if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"))){
   
+  ####################################################################
   ## 1. Pairwise scatter plots — shared fill scale + one common legend
-  pairs <- list(c("logBF_per_ds_endo","logBF_per_ds_meso","Hypervariability score endoderm","Hypervariability score mesoderm"),
-                c("logBF_per_ds_endo","logBF_per_ds_ecto","Hypervariability score endoderm","Hypervariability score ectoderm"),
-                c("logBF_per_ds_meso","logBF_per_ds_ecto","Hypervariability score mesoderm","Hypervariability score ectoderm"))
+  pairs <- list(
+    c("logBF_per_ds_endo", "logBF_per_ds_meso", "Hypervariability score endoderm", "Hypervariability score mesoderm"),
+    c("logBF_per_ds_endo", "logBF_per_ds_ecto", "Hypervariability score endoderm", "Hypervariability score ectoderm"),
+    c("logBF_per_ds_meso", "logBF_per_ds_ecto", "Hypervariability score mesoderm", "Hypervariability score ectoderm")
+  )
+  if (!file.exists(here("gitignore/S05_scatter_summaries.RDS"))) {
+    summarise_pair <- function(p) {
+      x <- dt[[p[1]]]; y <- dt[[p[2]]]
+      ok <- is.finite(x) & is.finite(y)
+      x <- x[ok]; y <- y[ok]
+      hb <- hexbin::hexbin(x, y, xbins = 120)
+      ct <- cor.test(x, y, method = "spearman")
+      list(hex   = data.frame(hexbin::hcell2xy(hb), count = hb@count),
+           coef  = coef(lm(y ~ x)),              # replaces geom_smooth(method = "lm")
+           rho   = unname(ct$estimate),
+           p     = ct$p.value,
+           n     = length(x),
+           xlab  = p[3], ylab = p[4])
+    }
+    summaries <- lapply(pairs, summarise_pair)
+    saveRDS(summaries, here("gitignore/S05_scatter_summaries.RDS"))
+  }
+  summaries <- readRDS(here("gitignore/S05_scatter_summaries.RDS"))
   
-  make_scatter <- function(p) {
-    xcol <- p[1]; ycol <- p[2]; xlab <- p[3]; ylab <- p[4]
-    x <- dt[[xcol]]; y <- dt[[ycol]]
-    ok <- is.finite(x) & is.finite(y)
-    ct <- cor.test(x[ok], y[ok], method = "spearman")
-    lab <- sprintf("Spearman rho = %.2f\n%s\nn = %s",
-                   unname(ct$estimate),
-                   if (ct$p.value < 0.001) "p < 0.001" else sprintf("p = %.2g", ct$p.value),
-                   format(sum(ok), big.mark = ","))
-    ggplot(dt[ok, ], aes(x = .data[[xcol]], y = .data[[ycol]])) +
-      geom_hex(bins = 120) +                                  # layer 1 -> counts read from here
+  lims <- c(1, max(unlist(lapply(summaries, \(s) s$count <- s$hex$count))))
+  
+  make_scatter <- function(s) {
+    lab <- sprintf("Spearman rho = %.2f\n%s\nn = %s", s$rho,
+                   if (s$p < 0.001) "p < 0.001" else sprintf("p = %.2g", s$p),
+                   format(s$n, big.mark = ","))
+    ggplot(s$hex, aes(x, y, fill = count)) +
+      geom_hex(stat = "identity") +
       geom_abline(slope = 1, intercept = 0, linetype = 2, colour = "grey50") +
-      geom_smooth(method = "lm", se = FALSE,
-                  colour = "#DC3220", linewidth = 0.8) +      # correlation line
+      geom_abline(intercept = s$coef[1], slope = s$coef[2],
+                  colour = "#DC3220", linewidth = 0.8) +
       annotate("label", x = -Inf, y = Inf, hjust = 0, vjust = 1,
-               label = lab, size = 3.2, label.size = NA,
-               fill = "white", alpha = 0.7) +                 # stats box (readable on viridis)
-      labs(x = xlab, y = ylab) +
+               label = lab, size = 6, fill = "white", alpha = 0.7) +
+      scale_fill_viridis_c(trans = "log10", name = "CpGs", limits = lims) +
+      labs(x = s$xlab, y = s$ylab) +
       theme_minimal(base_size = 12)
   }
   
-  sc <- lapply(pairs, make_scatter)              # build the 3 panels ONCE
-  
-  ## shared colour limits, read off the SAME objects (no second round of binning)
-  counts <- unlist(lapply(sc, function(g) ggplot_build(g)$data[[1]]$count))
-  lims   <- c(1, max(counts, na.rm = TRUE))
-  
-  sc <- lapply(sc, function(g)
-    g + scale_fill_viridis_c(trans = "log10", name = "CpGs", limits = lims))
-  
+  sc <- lapply(summaries, make_scatter)
   legend <- cowplot::get_legend(sc[[1]] + theme(legend.position = "right"))
-  sc     <- lapply(sc, function(g) g + theme(legend.position = "none"))
-  scatter_row  <- cowplot::plot_grid(plotlist = sc, labels = c("A", "B","C"), nrow = 1)
-  scatterplots <- cowplot::plot_grid(scatter_row, legend, nrow = 1, rel_widths = c(1, 0.12))
+  sc <- lapply(sc, \(g) g + theme(legend.position = "none"))
   
-  ## 2. for the CpGs that are top-1% in layer X, where do they sit in the other layers' rank distributions?
+  ##########################################################################
+  ## 2. Concordance of hypervariability ranks between germ layers, by decile
   
   # within-layer percentile rank (0–1), comparable across layers
   pr <- function(x) data.table::frank(x, na.last = "keep", ties.method = "average") /
@@ -188,39 +197,58 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
             pr_meso = pr(logBF_per_ds_meso),
             pr_ecto = pr(logBF_per_ds_ecto))]
   
-  layers <- c("endo","meso","ecto")
+  ## 2a. Bin each layer's percentile rank into deciles: 0 = bottom 10%, ..., 9 = top 10%
+  ##     (pr is in (0, 1]; pmin() puts the maximum, pr = 1, into the top bin)
+  nBins <- 10
+  dt[, `:=`(bin_endo = pmin(floor(pr_endo * nBins), nBins - 1),
+            bin_meso = pmin(floor(pr_meso * nBins), nBins - 1),
+            bin_ecto = pmin(floor(pr_ecto * nBins), nBins - 1))]
   
-  makeridgeplotGermLayers <- function(thr){
-    long <- rbindlist(lapply(layers, function(f) {
-      foc <- dt[get(paste0("pr_", f)) >= 1-thr/100] # top thr% in focal layer
-      rbindlist(lapply(setdiff(layers, f), function(o)
-        data.table(focal = f, other = o,
-                   pr_other = foc[[paste0("pr_", o)]])))
-    }))
-    
-    long[, panel := paste0("top", thr, "% ", toupper(focal), " → rank in ", toupper(other))]
-    
-    ggplot(long, aes(pr_other, panel, fill = focal)) +
-      geom_density_ridges(scale = 1.3, alpha = .8, rel_min_height = 0.01,
-                          quantile_lines = F) +
-      geom_vline(xintercept = 0.99, linetype = 2, colour = "grey40") +
-      scale_x_continuous("Percentile rank in the OTHER layer", labels = scales::percent) +
-      scale_fill_manual(values = layers_colours)+
-      theme_ridges(font_size = 14)+
-      theme(legend.position = "none", axis.title.y = element_blank())
-    ## title: Where each layer's top", thr, "% hvCpGs fall in the other layers
-  }
+  ## 2b. For each pair of layers and each decile of the first layer:
+  ##     proportion of those CpGs that are in the SAME decile in the second layer
+  layer_pairs <- list(c("endo", "meso", "Endoderm vs mesoderm"),
+                      c("endo", "ecto", "Endoderm vs ectoderm"),
+                      c("meso", "ecto", "Mesoderm vs ectoderm"))
   
-  p1 <- makeridgeplotGermLayers(1)
-  p2 <- makeridgeplotGermLayers(5)
-  p3 <- makeridgeplotGermLayers(10)
+  decileDT <- rbindlist(lapply(layer_pairs, function(p) {
+    b1 <- dt[[paste0("bin_", p[1])]]               # decile in layer 1
+    b2 <- dt[[paste0("bin_", p[2])]]               # decile in layer 2
+    ok <- !is.na(b1) & !is.na(b2)                  # CpGs with a score in both layers
+    data.table(bin = b1[ok], same = b1[ok] == b2[ok])[
+      , .(prop = mean(same)), by = bin][          # one value per decile
+        , pair := p[3]]
+  }))
   
-  ridgeplots <- cowplot::plot_grid(p1, p2, p3,
-                                   labels = c("D", "E", "F"), nrow = 1)
+  ## 2c. Plot: one point per decile and layer pair.
+  ##     Dashed line = expected if the two layers' ranks were unrelated (1 / 10)
+  decile_plot <- ggplot(decileDT, aes(x = bin * 10 + 5, y = prop, colour = pair)) +
+    geom_hline(yintercept = 1 / nBins, linetype = 2, colour = "grey40") +
+    geom_line(alpha = 0.5) +                       # guide for the eye; remove for points only
+    geom_point(size = 2.5) +
+    scale_x_continuous(breaks = seq(0, 100, by = 10)) +
+    scale_colour_brewer(palette = "Dark2") +
+    labs(x = "Hypervariability percentile in layer 1",
+         y = "Proportion of CpGs in the same\npercentile bin in layer 2",
+         colour = NULL) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "inside",
+          legend.position.inside = c(0.02, 0.98),
+          legend.justification = c(0, 1),
+          legend.background = element_rect(fill = "white", colour = NA))
+  
+  ## Put figure together:
+  top_row <- cowplot::plot_grid(
+    cowplot::plot_grid(plotlist = list(sc[[1]],  sc[[2]]),
+                       labels = c("A", "B"), nrow = 1),
+    legend, nrow = 1, rel_widths = c(1, 0.12))
+  
+  bottom_row <- cowplot::plot_grid(
+    plotlist = list(sc[[3]], decile_plot), labels = c("C", "D"),
+    nrow = 1, rel_widths = c(1, 1.25))
   
   ggsave(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"),
-         cowplot::plot_grid(scatterplots, ridgeplots, nrow = 2),
-         width = 16, height = 8, dpi = 300, bg = "white")
+         cowplot::plot_grid(top_row, bottom_row, nrow = 2),
+         width = 10, height = 8, dpi = 300, bg = "white")
 }
 
 ################################################################################
