@@ -26,12 +26,6 @@ load(here("gitignore/table3layers_coveredIn3_30_11_26.Rda"))
 dt <- as.data.table(table3layers_coveredIn3)           # one row per covered-in-3 CpG
 setnames(dt, "chr_pos", "chr_pos", skip_absent = TRUE) # ensure chr_pos exists
 
-# layers_colours <- c(
-#   "ecto" = paletteer::paletteer_d("nationalparkcolors::Everglades")[1],
-#   "endo" = paletteer::paletteer_d("nationalparkcolors::Everglades")[2],
-#   "meso" = paletteer::paletteer_d("nationalparkcolors::Everglades")[3]
-# )
-
 ## ==============================================================================
 ## Definition of layer-specific HV CpGs
 ## Top 1% in one layer and bottom 50% in the other two layers
@@ -303,10 +297,7 @@ cpg_category <- rbindlist(lapply(names(cat_cpgs),
                                  function(c) data.table(cpg_site = cat_cpgs[[c]], category = c)))
 
 ## Save candidates table
-if (!file.exists(here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))){
-  saveRDS(object = cpg_category, file = here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))  
-}
-
+saveRDS(cpg_category, here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))
 writeLines(unique(cpg_category$cpg_site), here("B_MultiTissues/dataOut/CpG2extractS05.txt"))
 message(sprintf("Wrote %d CpGs to extract", uniqueN(cpg_category$cpg_site)))
 # Wrote 2438 CpGs to extract
@@ -321,18 +312,23 @@ message(sprintf("Wrote %d CpGs to extract", uniqueN(cpg_category$cpg_site)))
 #   --beta_files "/SAN/ghlab/epigen/Alice/hvCpG_project/data/WGBS_human/AtlasLoyfer/betaFiles/GSM*.hg38.beta" \
 #   --meta /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/01_dataPrep/SupTab1_Loyfer2023_amended.csv \
 #   --output /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/gitignore/CpG2extractS05.tsv --minCov 10
-## git push and pull in local
+# send CpG2extractS05.tsv to local
 
 ################################################################################
 ## PART B — load extracted methylation, tidy, keep multi-tissue patients       ##
 ################################################################################
 meth <- fread(here("gitignore/CpG2extractS05.tsv"))
+
+## Stop if the extracted file doesn't match the current candidate list
+stopifnot(setequal(unique(meth$cpg_site), unique(cpg_category$cpg_site)))
+
 meth <- unique(meth, by = c("cpg_site","patient_id","source_tissue_celltype"))  # drop replicate runs
 
 loyfer <- fread(here("B_MultiTissues/01_dataPrep/SupTab1_Loyfer2023_amended.csv"))
 loyfer[, source_tissue_celltype := paste0(`Source Tissue`, " - ", `Cell type`)]
 meth <- merge(meth, unique(loyfer[, .(source_tissue_celltype, germ_layer = `Germ layer`)]),
               by = "source_tissue_celltype", all.x = TRUE)
+cpg_category <- readRDS(here("B_MultiTissues/dataOut/germLayerCandidates.RDS"))  # the list actually extracted
 meth <- merge(meth, cpg_category, by = "cpg_site", all.x = TRUE)
 
 multi      <- meth[, uniqueN(source_tissue_celltype), by = patient_id][V1 > 1, patient_id]
@@ -370,6 +366,156 @@ pair_n <- function(a, b)
 message(sprintf("Donors with both: Endo+Meso %d | Endo+Ecto %d | Meso+Ecto %d",
                 pair_n("Endo","Meso"), pair_n("Endo","Ecto"), pair_n("Meso","Ecto")))
 # Donors with both: Endo+Meso 4 | Endo+Ecto 0 | Meso+Ecto 0
+
+################################################################################
+## PART B2 — DNAm concordance between tissues WITHIN individuals               ##
+##   All donors with >= 2 tissues. For every pair of tissues of a donor,       ##
+##   regress DNAm in tissue 2 on DNAm in tissue 1 across CpGs: one lm line     ##
+##   per tissue pair, coloured by donor (donors with several pairs = several   ##
+##   lines). No scatter points.                                                ##
+##   Rows    = germ-layer combination (Endo vs Endo, Endo vs Meso, ...)        ##
+##   Columns = hvCpGs in all 3 layers (control_3layers) vs controls            ##
+##             (control_none)                                                  ##
+################################################################################
+use_deviation <- TRUE   # TRUE = deviation from the tissue mean across ALL donors 
+# With raw DNAm, the lines mostly show that a CpG's typical level (near 0 or 1) 
+# is shared between tissues, so hvCpGs and controls can both look concordant.
+# With deviations, the question becomes whether a donor who is above average in
+# one tissue is also above average in the other. That's where hvCpGs and controls should differ.
+
+# With **raw values**, a regression across CpGs mostly tells us that low CpGs are 
+# low in both tissues and high CpGs are high in both. That's true of nearly any CpG,
+# so hvCpGs and controls look equally concordant
+
+# With **deviations**, the regression asks whether a donor who is above average in 
+# one tissue is also above average in the other. That's concordance between individuals.
+# We'd expect it for hvCpGs, and not for controls, which barely vary between people 
+# and so have deviations close to 0.
+
+## 1. All tissues of donors sampled in >= 2 tissues
+tis <- unique(meth_multi[!is.na(germ_layer),
+                         .(patient_id, source_tissue_celltype, germ_layer)])
+
+## 2. All tissue pairs within each donor (self-join on donor), each pair once:
+##    - different layers: alphabetically first layer is tissue 1 (Endo before Meso)
+##    - same layer: alphabetically first tissue name is tissue 1
+pairs <- tis[tis, on = "patient_id", allow.cartesian = TRUE, nomatch = NULL][
+  germ_layer < i.germ_layer |
+    (germ_layer == i.germ_layer & source_tissue_celltype < i.source_tissue_celltype),
+  .(patient_id,
+    tissue1 = source_tissue_celltype, tissue2 = i.source_tissue_celltype,
+    layer_pair = paste(germ_layer, "vs", i.germ_layer))]
+pairs[, pair := sprintf("%s: %s vs %s", patient_id, tissue1, tissue2)]
+pairs[, .(n_pairs = .N, n_donors = uniqueN(patient_id)), by = layer_pair]
+#      layer_pair n_pairs n_donors
+# 1: Meso vs Meso      88        9
+# 2: Ecto vs Ecto       6        6
+# 3: Endo vs Meso       6        4
+# 4: Endo vs Endo      25       15
+
+## 3. DNAm per donor x tissue x CpG, for ALL candidate categories
+##    (optionally as deviation from that tissue's mean across all donors)
+m <- meth_multi[!is.na(category),
+                .(cpg_site, patient_id, source_tissue_celltype, methylation, category)]
+
+## Deviations need a meaningful tissue average: keep tissues with >= 3 donors
+ok_tis <- meth[, uniqueN(patient_id), by = source_tissue_celltype][V1 >= 3, source_tissue_celltype]
+m <- m[source_tissue_celltype %in% ok_tis]
+
+if (use_deviation) {
+  tmean <- meth[, .(tmean = mean(methylation, na.rm = TRUE)),
+                by = .(cpg_site, source_tissue_celltype)]
+  m <- merge(m, tmean, by = c("cpg_site", "source_tissue_celltype"))
+  m[, methylation := methylation - tmean]
+}
+
+## 4. One row per tissue pair x CpG: DNAm in tissue 1 (dnam1) and tissue 2 (dnam2)
+w <- merge(pairs,
+           m[, .(patient_id, tissue1 = source_tissue_celltype, cpg_site, category, dnam1 = methylation)],
+           by = c("patient_id", "tissue1"), allow.cartesian = TRUE)
+w <- merge(w,
+           m[, .(patient_id, tissue2 = source_tissue_celltype, cpg_site, dnam2 = methylation)],
+           by = c("patient_id", "tissue2", "cpg_site"))
+
+## Display names for the categories, in plotting order (controls at the ends)
+set_labels <- c(control_none    = "Not hv\n(control)",
+                ecto_only       = "Ectoderm\nonly",
+                endo_only       = "Endoderm\nonly",
+                meso_only       = "Mesoderm\nonly",
+                endoecto        = "Endoderm +\nectoderm",
+                endomeso        = "Endoderm +\nmesoderm",
+                mesoecto        = "Mesoderm +\nectoderm",
+                control_3layers = "All 3 layers\n(control)")
+## Add the number of CpGs to each column title (small categories are noisy)
+nCpG <- m[, .(n = uniqueN(cpg_site)), by = category]
+set_labels <- setNames(sprintf("%s\n(n = %d)", set_labels,
+                               nCpG$n[match(names(set_labels), nCpG$category)]),
+                       names(set_labels))
+w[, set := factor(set_labels[category], levels = set_labels)]
+
+## 5. Correlation per tissue pair, then summarised per layer combination and set
+corDT <- w[, .(r = cor(dnam1, dnam2, use = "complete.obs"),
+               n_cpg = sum(complete.cases(dnam1, dnam2))),
+           by = .(layer_pair, set, pair, patient_id)]
+print(corDT[, .(n_pairs = .N, median_r = median(r, na.rm = TRUE)),
+            by = .(layer_pair, set)][order(layer_pair, set)])
+
+## does a donor's deviation in tissue 1 predict their deviation in tissue 2 at the same CpG?
+## 5b. Permutation test per panel (layer combination x category)
+##     Statistic: mean Fisher-z of the per-pair Pearson r across CpGs.
+##     Null: shuffle tissue-2 values across CpGs within each tissue pair (B times).
+set.seed(1234); B <- 2000; min_cpg <- 5
+
+pair_z <- function(x, y) {                     # Fisher z of r for one tissue pair
+  ok <- complete.cases(x, y)
+  if (sum(ok) < min_cpg || sd(x[ok]) == 0 || sd(y[ok]) == 0) return(NA_real_)
+  atanh(pmax(pmin(cor(x[ok], y[ok]), 0.9999), -0.9999))
+}
+perm_test <- function(d1, d2, grp) {
+  idx  <- split(seq_along(d1), grp)            # rows of each tissue pair
+  stat <- function(y) mean(vapply(idx, \(i) pair_z(d1[i], y[i]), numeric(1)), na.rm = TRUE)
+  obs  <- stat(d2)
+  if (!is.finite(obs)) return(list(r = NA_real_, p = NA_real_))
+  null <- replicate(B, {                       # shuffle within each pair
+    y <- d2; for (i in idx) y[i] <- y[i][sample.int(length(i))]; stat(y) })
+  list(r = tanh(obs),                          # back to a correlation scale
+       p = (1 + sum(abs(null) >= abs(obs))) / (B + 1))   # two-sided
+}
+
+testDT <- w[, perm_test(dnam1, dnam2, pair), by = .(layer_pair, set)]
+testDT[, p_adj := p.adjust(p, "BH")]           # BH across all panels
+testDT[, stars := fcase(p_adj < 0.001, "***", p_adj < 0.01, "**",
+                        p_adj < 0.05, "*", default = "")]
+testDT[, label := ifelse(stars != "", sprintf("r = %.2f%s", r, stars), "")]
+print(testDT[order(layer_pair, set)])
+
+## save
+saveRDS(testDT[order(layer_pair, set)], here("gitignore/S05_testDT.RDS"))
+
+## 6. Plot: one lm line per tissue pair, coloured by donor; dashed = y = x
+##    Rows = germ-layer combination, columns = CpG category
+lims <- if (use_deviation) NULL else c(0, 1)
+p_conc <- ggplot(w, aes(dnam1, dnam2, group = pair, colour = factor(patient_id))) +
+  geom_abline(slope = 1, intercept = 0, linetype = 2, colour = "grey50") +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.5, na.rm = TRUE) +
+  facet_grid(layer_pair ~ set) +
+  geom_text(data = testDT[label != ""], aes(x = -Inf, y = Inf, label = label),
+            hjust = -0.05, vjust = 1.3, size = 4, inherit.aes = FALSE) +
+  ## Red frame around panels with mean r > 0.5
+  geom_rect(data = testDT[!is.na(r) & r > 0.5],
+            aes(xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf),
+            fill = NA, colour = "red", linewidth = 1, inherit.aes = FALSE) +
+  coord_equal(xlim = lims, ylim = lims) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "none") +
+  labs(x = if (use_deviation) "DNAm deviation from tissue mean, tissue 1" else "DNAm, tissue 1",
+       y = if (use_deviation) "DNAm deviation from tissue mean, tissue 2" else "DNAm, tissue 2",
+       colour = "Donor") 
+p_conc
+
+ggsave(here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors.pdf"),
+       p_conc, width = 2 * uniqueN(w$set), height = 2.2 * uniqueN(w$layer_pair),
+       bg = "white")
 
 ################################################################################
 ## PART C — within-layer systemic concordance per CpG                          ##
@@ -449,11 +595,12 @@ test_tab[, `:=`(p_vs_bg = p.adjust(p_vs_bg,"BH"),
                 p_vs_pos = p.adjust(p_vs_pos,"BH"),
                 p_own_gt_other = p.adjust(p_own_gt_other,"BH"))]
 print(test_tab)
-# category     n  n_bg n_pos median_own median_bg median_pos p_vs_bg     p_vs_pos p_own_gt_other
-# 1: meso_only    63     1   465  0.6794972 0.3049563  0.9482212      NA 1.102021e-24   9.909766e-08
-# 2: endo_only    18     1   465  0.6697061 0.2885093  0.9395417      NA 2.673915e-10   6.582642e-02
-# 3: ecto_only   296     1   465  0.3965147 0.0377322  0.9419093      NA 1.544402e-82   1.114526e-05
-# 4:  endomeso     5     1   465  0.9189015 0.2967328  0.9379466      NA 4.442462e-02   9.375000e-02
+# category     n  n_bg n_pos median_own median_bg median_pos      p_vs_bg      p_vs_pos p_own_gt_other
+# <char> <int> <int> <int>      <num>     <num>      <num>        <num>         <num>          <num>
+#   1: meso_only    63  1000  1000  0.6794972 0.2979691  0.9485039 2.172921e-18  7.966678e-26   9.909766e-08
+# 2: endo_only    18  1000  1000  0.6697061 0.2070183  0.9392622 3.074399e-06  1.514189e-10   4.936981e-02
+# 3: ecto_only   297   993  1000  0.3979044 0.3548939  0.9420270 5.088392e-03 1.697848e-103   5.473281e-06
+# 4:  endomeso    39  1000  1000  0.9240920 0.2721148  0.9363245 6.592574e-26  4.133471e-02   1.841363e-0
 
 ## Is the restricted categories' LOWER concordance vs the systemic hv control 
 ## (~0.94) just an effect of testing FEWER CpGs?      
@@ -483,11 +630,12 @@ downsample_check <- rbindlist(lapply(names(own_layers), function(cat){
 }))
 print(downsample_check, digits = 3)
 
-# category     n median_own median_systemic_full systemic_at_n sys_lo sys_hi below_systemic
-# 1: meso_only    63      0.679                0.948         0.948  0.931  0.961           TRUE
-# 2: endo_only    18      0.670                0.940         0.937  0.899  0.963           TRUE
-# 3: ecto_only   296      0.397                0.942         0.942  0.936  0.948           TRUE
-# 4:  endomeso     5      0.919                0.938         0.931  0.854  0.971          FALSE
+#     category     n median_own median_systemic_full systemic_at_n sys_lo sys_hi below_systemic
+# <char> <int>      <num>                <num>         <num>  <num>  <num>         <lgcl>
+# 1: meso_only    63      0.679                0.949         0.948  0.930  0.962           TRUE
+# 2: endo_only    18      0.670                0.939         0.937  0.898  0.963           TRUE
+# 3: ecto_only   297      0.398                0.942         0.942  0.933  0.951           TRUE
+# 4:  endomeso    39      0.924                0.936         0.935  0.913  0.952          FALSE
 
 # NB. For every category the median per-CpG donor count is identical between the 
 # restricted set and the systemic control in the same layer(s)
@@ -559,12 +707,14 @@ setorder(candidates, category, -own, na.last = TRUE)   # most concordant first w
 
 fwrite(candidates, here("B_MultiTissues/dataOut/S05_layerSpecific_candidates_annotated.csv"))
 message(sprintf("Wrote %d candidate CpGs", nrow(candidates)))
+## Wrote 417 candidate CpGs
+
 print(candidates[, .(n = .N, n_concordant = sum(concordant),
                      n_in_TE = sum(in_TE)), by = category])
 # category     n n_concordant n_in_TE
-# 1: ecto_only   297          120     110
+# 1: ecto_only   297          121     110
 # 2: endo_only    18           11      13
-# 3:  endomeso    39            5      24
+# 3:  endomeso    39           39      24
 # 4: meso_only    63           48      24
 
 ## quick peek at the strongest per category
