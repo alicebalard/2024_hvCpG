@@ -208,54 +208,68 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
   legend <- cowplot::get_legend(sc[[1]] + theme(legend.position = "right"))
   sc <- lapply(sc, \(g) g + theme(legend.position = "none"))
   
-  ##########################################################################
-  ## 2. Concordance of hypervariability ranks between germ layers, by decile
+  ## =============================================================================
+  ## Do top-1% hvCpGs of one germ layer also rank high in the other layers?
+  ## 3 x 3 grid of histograms:
+  ##   rows    = CpGs in the top 1% of hvCpG score in ONE layer (Ecto, Endo, Meso)
+  ##   columns = where THESE CpGs rank (score percentile) in each layer
+  ## Diagonal panels are trivial (all in the top bin: that's how CpGs were picked).
+  ## Off-diagonal panels are the test: if hypervariability were layer-specific they
+  ## would be flat (10% per bin, dashed line); if it is shared, they pile up on the right.
+  ## =============================================================================
+  binWidth <- 10
+  nBins    <- 100 / binWidth
+  layers   <- c(ecto = "Ectoderm", endo = "Endoderm", meso = "Mesoderm")
+  top_thr  <- c(ecto = top_ecto, endo = top_endo, meso = top_meso)   # 99th percentiles (defined above)
   
-  # within-layer percentile rank (0–1), comparable across layers
-  pr <- function(x) data.table::frank(x, na.last = "keep", ties.method = "average") /
-    sum(!is.na(x))
-  dt[, `:=`(pr_endo = pr(logBF_per_ds_endo),
-            pr_meso = pr(logBF_per_ds_meso),
-            pr_ecto = pr(logBF_per_ds_ecto))]
+  ## 1. Percentile (0-100) of each CpG's hvCpG score within each layer
+  pct <- function(x) 100 * frank(x, na.last = "keep", ties.method = "average") / sum(!is.na(x))
+  dt[, `:=`(pct_ecto = pct(logBF_per_ds_ecto),
+            pct_endo = pct(logBF_per_ds_endo),
+            pct_meso = pct(logBF_per_ds_meso))]
   
-  ## 2a. Bin each layer's percentile rank into deciles: 0 = bottom 10%, ..., 9 = top 10%
-  ##     (pr is in (0, 1]; pmin() puts the maximum, pr = 1, into the top bin)
-  nBins <- 10
-  dt[, `:=`(bin_endo = pmin(floor(pr_endo * nBins), nBins - 1),
-            bin_meso = pmin(floor(pr_meso * nBins), nBins - 1),
-            bin_ecto = pmin(floor(pr_ecto * nBins), nBins - 1))]
-  
-  ## 2b. For each pair of layers and each decile of the first layer:
-  ##     proportion of those CpGs that are in the SAME decile in the second layer
-  layer_pairs <- list(c("endo", "meso", "Endoderm vs mesoderm"),
-                      c("endo", "ecto", "Endoderm vs ectoderm"),
-                      c("meso", "ecto", "Mesoderm vs ectoderm"))
-  
-  decileDT <- rbindlist(lapply(layer_pairs, function(p) {
-    b1 <- dt[[paste0("bin_", p[1])]]               # decile in layer 1
-    b2 <- dt[[paste0("bin_", p[2])]]               # decile in layer 2
-    ok <- !is.na(b1) & !is.na(b2)                  # CpGs with a score in both layers
-    data.table(bin = b1[ok], same = b1[ok] == b2[ok])[
-      , .(prop = mean(same)), by = bin][          # one value per decile
-        , pair := p[3]]
+  ## 2. For each selection layer (row): take its top-1% CpGs; for each layer (column):
+  ##    % of these CpGs in each percentile bin of that layer's score
+  histDT <- rbindlist(lapply(names(layers), function(sel) {
+    top <- dt[get(paste0("logBF_per_ds_", sel)) >= top_thr[[sel]]]     # top 1% in `sel`
+    rbindlist(lapply(names(layers), function(lay) {
+      x   <- top[[paste0("pct_", lay)]]
+      x   <- x[!is.na(x)]                                               # CpGs scored in `lay`
+      idx <- pmin(floor(x / binWidth), nBins - 1) + 1                   # bin 1..10 (100 -> last)
+      data.table(row  = sprintf("Top 1%% in %s\n(n = %s)", tolower(layers[[sel]]),
+                                format(nrow(top), big.mark = ",")),
+                 col  = sprintf("Percentile in %s", tolower(layers[[lay]])),
+                 bin  = (seq_len(nBins) - 1) * binWidth,
+                 pct  = 100 * tabulate(idx, nbins = nBins) / length(x),  # % of these CpGs
+                 diag = sel == lay)                                      # trivial panel?
+    }))
   }))
+  ## Keep rows and columns in the same layer order (Ecto, Endo, Meso)
+  histDT[, row := factor(row, levels = unique(row))]
+  histDT[, col := factor(col, levels = unique(col))]
   
-  ## 2c. Plot: one point per decile and layer pair.
-  ##     Dashed line = expected if the two layers' ranks were unrelated (1 / 10)
-  decile_plot <- ggplot(decileDT, aes(x = bin * 10 + 5, y = prop, colour = pair)) +
-    geom_hline(yintercept = 1 / nBins, linetype = 2, colour = "grey40") +
-    geom_line(alpha = 0.5) +                       # guide for the eye; remove for points only
-    geom_point(size = 2.5) +
-    scale_x_continuous(breaks = seq(0, 100, by = 10)) +
-    scale_colour_brewer(palette = "Dark2") +
-    labs(x = "Hypervariability percentile in layer 1",
-         y = "Proportion of CpGs in the same\npercentile bin in layer 2",
-         colour = NULL) +
+  ## Numbers for the text: % of each row's CpGs in the TOP decile of each layer
+  print(dcast(histDT[bin == 100 - binWidth], row ~ col, value.var = "pct"), digits = 3)
+  # row Percentile in ectoderm Percentile in endoderm Percentile in mesoderm
+  # 1: Top 1% in ectoderm\n(n = 202,493)                  100.0                   82.5                   78.1
+  # 2: Top 1% in endoderm\n(n = 202,493)                   90.5                  100.0                   92.3
+  # 3: Top 1% in mesoderm\n(n = 202,493)                   89.0                   93.9                  100.0
+  
+  ## 3. Plot: grey = diagonal (selection layer, trivial), red = other layers
+  p_top <- ggplot(histDT, aes(x = bin + binWidth / 2, y = pct, fill = diag)) +
+    geom_col(width = binWidth * 0.95) +
+    geom_hline(yintercept = 100 / nBins, linetype = "dashed", colour = "grey40") +  # 10% = no link
+    geom_text(data = histDT[bin == 100 - binWidth],                                # label top bin
+              aes(label = sprintf("%.0f%%", pct)), vjust = -0.3, size = 3.5) +
+    facet_grid(row ~ col) +
+    scale_fill_manual(values = c(`TRUE` = "grey70", `FALSE` = "firebrick")) +
+    scale_x_continuous(breaks = seq(0, 100, by = 20)) +
+    scale_y_continuous(labels = function(x) paste0(x, "%"),
+                       expand = expansion(mult = c(0, 0.12))) +
+    labs(x = "hvCpG score percentile (within layer)", y = "% of CpGs") +
     theme_minimal(base_size = 12) +
-    theme(legend.position = "inside",
-          legend.position.inside = c(0.02, 0.98),
-          legend.justification = c(0, 1),
-          legend.background = element_rect(fill = "white", colour = NA))
+    theme(legend.position = "none", strip.text.y = element_text(angle = 0))
+  p_top
   
   ## Put figure together:
   top_row <- cowplot::plot_grid(
@@ -264,12 +278,12 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
     legend, nrow = 1, rel_widths = c(1, 0.12))
   
   bottom_row <- cowplot::plot_grid(
-    plotlist = list(sc[[3]], decile_plot), labels = c("C", "D"),
+    plotlist = list(sc[[3]], p_top), labels = c("C", "D"),
     nrow = 1, rel_widths = c(1, 1.25))
   
   ggsave(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"),
          cowplot::plot_grid(top_row, bottom_row, nrow = 2),
-         width = 10, height = 8, dpi = 300, bg = "white")
+         width = 12, height = 10, dpi = 300, bg = "white")
 }
 
 ################################################################################
