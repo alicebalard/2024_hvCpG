@@ -1,0 +1,7 @@
+ontology,ID,Description,GeneRatio,BgRatio,Count,pvalue,p.adjust
+BP,GO:0034330,cell junction organization,104/1056,400/6040,104,6.37e-06,0.022
+BP,GO:0007156,homophilic cell-cell adhesion,33/1056,91/6040,33,1.27e-05,0.022
+BP,GO:0050808,synapse organization,76/1056,282/6040,76,3.23e-05,0.0374
+BP,GO:0007416,synapse assembly,41/1056,130/6040,41,5.67e-05,0.0492
+CC,GO:0097060,synaptic membrane,65/1101,224/6335,65,8.13e-06,0.0039
+CC,GO:0045211,postsynaptic membrane,47/1101,155/6335,47,4.4e-05,0.0105

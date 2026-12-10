@@ -1661,101 +1661,126 @@ getGOtop <- function(top){
               res_cpg_noPCDH = res_cpg_noPCDH))
 }
 
-if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.pdf")))){
+## Run the GO pipeline once and cache it (it is slow)
+go_rds <- here("gitignore/GO_top99q_CpGs.RDS")
+if (!file.exists(go_rds)) {
   GO_top99q_CpGs <- getGOtop(top = top99q_CpGs)
-  
-  go_dt <- rbindlist(lapply(names(GO_top99q_CpGs)[1:3], function(method) {
-    res <- GO_top99q_CpGs[[method]]
-    rbindlist(lapply(names(res), function(ontology) {
-      if (is.null(res[[ontology]]) || nrow(as.data.frame(res[[ontology]])) == 0)
-        return(NULL)
-      x <- as.data.table(as.data.frame(res[[ontology]]))
-      x[, `:=`(method = method, ontology = ontology)]
-      x
-    }), fill = TRUE)
-  }), fill = TRUE)
-  
-  ## GO plot top 10 terms by ontology
-  go_top <- go_dt[order(p.adjust),
-                  head(.SD, 10), by = .(method, ontology)]
-  
-  go_top[, Description := factor(Description,
-                                 levels = rev(unique(Description)))]
-  
-  go_top$method[go_top$method == "res_none"] <- "no correction"
-  go_top$method[go_top$method == "res_len"] <- "gene-length correction"
-  go_top$method[go_top$method == "res_cpg"] <- "CpG density correction"
-  
-  p <- ggplot(go_top, aes(x = method, y = Description,size = Count,
-                          colour = -log10(p.adjust))) +
-    geom_point() +
-    facet_wrap(~ontology, scales = "free_y", ncol = 2) +
-    scale_colour_viridis_c(option = "plasma") +
-    labs(x = NULL, y = NULL,
-         colour = "-log10 adjusted P",
-         size = "Gene count", title = "GO enrichment comparison") +
-    theme_bw() +
-    theme(axis.text.x = element_text(angle = 45, hjust = 1),
-          axis.text.y = element_text(size = 8))
-  
-  ggplot2::ggsave(
-    filename = here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.pdf")),
-    plot = p, width = 10, height = 8)
-  ggplot2::ggsave(
-    filename = here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.png")),
-    plot = p, width = 10, height = 8)
-  ## --> Likely, the broad neurodevelopmental signature is largely a CpG-density artefact, not an ME signal.
-  
-  # [1] "Direct test of prothocadherin"
-  # observed   expected       fold 
-  # 161.000000  99.380074   1.620043 
-  # Fisher test:
-  #   
-  #   Fisher's Exact Test for Count Data
-  # 
-  # data:  mat
-  # p-value = 1.029e-08
-  # alternative hypothesis: true odds ratio is greater than 1
-  # 95 percent confidence interval:
-  #   1.41476     Inf
-  # sample estimates:
-  #   odds ratio 
-  # 1.620519 
-  
-  # --> top99q CpGs are 1.62× enriched at the PCDH clusters (161 observed vs 99 expected)
-  # a naive GO enrichment shows a broad neurodevelopmental signature (17 BP terms),
-  # but this is largely attributable to the higher CpG density of the foreground genes
-  # (3.7× the universe); after matching the background on per-gene CpG count,
-  # only homophilic cell-cell adhesion, cell junction organization, and
-  # negative chemotaxis remain, likely driven by enrichment at the clustered
-  # protocadherin locus on chr5 (Fisher's exact test OR = 1.62, p < 0.0001), a
-  # a known systemically-variable ME region.
-  
-  # terms lost by removing PCDH = attributable to the cluster
-  bp_with    <- GO_top99q_CpGs$res_cpg$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  bp_without <- GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  setdiff(bp_with, bp_without)
-  # [1] "homophilic cell-cell adhesion"     
-  
-  cc_with    <- GO_top99q_CpGs$res_cpg$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  cc_without <- GO_top99q_CpGs$res_cpg_noPCDH$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  setdiff(cc_with, cc_without)
-  # 0
-  
-  mf_with    <- GO_top99q_CpGs$res_cpg$MF@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  mf_without <- GO_top99q_CpGs$res_cpg_noPCDH$MF@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
-  setdiff(mf_with, mf_without)
-  # 0
-  
-  GO_top99q_CpGs$res_cpg$BP@result %>% 
-    dplyr::filter(p.adjust < 0.05)
-  
-  GO_top99q_CpGs$res_len$BP@result %>% 
-    dplyr::filter(p.adjust < 0.05)
-  
-  GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% 
-    dplyr::filter(p.adjust < 0.05)
+  saveRDS(GO_top99q_CpGs, go_rds)
 }
+GO_top99q_CpGs <- readRDS(go_rds)
+
+## ---- Table: GO enrichment with CpG-density correction (significant terms) -------
+## One row per significant term (BH-adjusted P < 0.05), for each ontology
+go_cpg <- rbindlist(lapply(c("BP", "CC", "MF"), function(ont) {
+  res <- GO_top99q_CpGs$res_cpg[[ont]]
+  if (is.null(res)) return(NULL)
+  x <- as.data.table(res@result)[p.adjust < 0.05]
+  if (nrow(x) == 0) return(NULL)
+  x[, ontology := ont]
+  x[, .(ontology, ID, Description, GeneRatio, BgRatio, Count, pvalue, p.adjust)]
+}))
+setorder(go_cpg, ontology, p.adjust)
+go_cpg[, `:=`(pvalue = signif(pvalue, 3), p.adjust = signif(p.adjust, 3))]
+go_cpg
+
+fwrite(go_cpg, here("B_MultiTissues/dataOut/figures/script04/GO_top1pc_CpGdensityCorrected.csv"))
+# 
+# 
+# if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.pdf")))){
+#   GO_top99q_CpGs <- getGOtop(top = top99q_CpGs)
+#   
+#   go_dt <- rbindlist(lapply(names(GO_top99q_CpGs)[1:3], function(method) {
+#     res <- GO_top99q_CpGs[[method]]
+#     rbindlist(lapply(names(res), function(ontology) {
+#       if (is.null(res[[ontology]]) || nrow(as.data.frame(res[[ontology]])) == 0)
+#         return(NULL)
+#       x <- as.data.table(as.data.frame(res[[ontology]]))
+#       x[, `:=`(method = method, ontology = ontology)]
+#       x
+#     }), fill = TRUE)
+#   }), fill = TRUE)
+#   
+#   ## GO plot top 10 terms by ontology
+#   go_top <- go_dt[order(p.adjust),
+#                   head(.SD, 10), by = .(method, ontology)]
+#   
+#   go_top[, Description := factor(Description,
+#                                  levels = rev(unique(Description)))]
+#   
+#   go_top$method[go_top$method == "res_none"] <- "no correction"
+#   go_top$method[go_top$method == "res_len"] <- "gene-length correction"
+#   go_top$method[go_top$method == "res_cpg"] <- "CpG density correction"
+#   
+#   p <- ggplot(go_top, aes(x = method, y = Description,size = Count,
+#                           colour = -log10(p.adjust))) +
+#     geom_point() +
+#     facet_wrap(~ontology, scales = "free_y", ncol = 2) +
+#     scale_colour_viridis_c(option = "plasma") +
+#     labs(x = NULL, y = NULL,
+#          colour = "-log10 adjusted P",
+#          size = "Gene count", title = "GO enrichment comparison") +
+#     theme_bw() +
+#     theme(axis.text.x = element_text(angle = 45, hjust = 1),
+#           axis.text.y = element_text(size = 8))
+#   
+#   ggplot2::ggsave(
+#     filename = here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.pdf")),
+#     plot = p, width = 10, height = 8)
+#   ggplot2::ggsave(
+#     filename = here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.png")),
+#     plot = p, width = 10, height = 8)
+## --> Likely, the broad neurodevelopmental signature is largely a CpG-density artefact, not an ME signal.
+
+# [1] "Direct test of prothocadherin"
+# observed   expected       fold 
+# 161.000000  99.380074   1.620043 
+# Fisher test:
+#   
+#   Fisher's Exact Test for Count Data
+# 
+# data:  mat
+# p-value = 1.029e-08
+# alternative hypothesis: true odds ratio is greater than 1
+# 95 percent confidence interval:
+#   1.41476     Inf
+# sample estimates:
+#   odds ratio 
+# 1.620519 
+
+# --> top99q CpGs are 1.62× enriched at the PCDH clusters (161 observed vs 99 expected)
+# a naive GO enrichment shows a broad neurodevelopmental signature (17 BP terms),
+# but this is largely attributable to the higher CpG density of the foreground genes
+# (3.7× the universe); after matching the background on per-gene CpG count,
+# only homophilic cell-cell adhesion, cell junction organization, and
+# negative chemotaxis remain, likely driven by enrichment at the clustered
+# protocadherin locus on chr5 (Fisher's exact test OR = 1.62, p < 0.0001), a
+# a known systemically-variable ME region.
+
+# terms lost by removing PCDH = attributable to the cluster
+bp_with    <- GO_top99q_CpGs$res_cpg$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+bp_without <- GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+setdiff(bp_with, bp_without)
+# [1] "homophilic cell-cell adhesion"     
+
+cc_with    <- GO_top99q_CpGs$res_cpg$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+cc_without <- GO_top99q_CpGs$res_cpg_noPCDH$CC@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+setdiff(cc_with, cc_without)
+# 0
+
+mf_with    <- GO_top99q_CpGs$res_cpg$MF@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+mf_without <- GO_top99q_CpGs$res_cpg_noPCDH$MF@result %>% dplyr::filter(p.adjust < 0.05) %>% dplyr::pull(Description)
+setdiff(mf_with, mf_without)
+# 0
+
+GO_top99q_CpGs$res_cpg$BP@result %>% 
+  dplyr::filter(p.adjust < 0.05)
+
+GO_top99q_CpGs$res_len$BP@result %>% 
+  dplyr::filter(p.adjust < 0.05)
+
+GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>% 
+  dplyr::filter(p.adjust < 0.05)
+# }
 
 ## =============================================================================
 ## KEGG ENRICHMENT — same CpG-density-matched design as the GO block
@@ -2350,7 +2375,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/KesslerSIVpercent
 # 
 # res <- dt[, .(n_CpG = .N,
 #               mean_percentile   = mean(pct),
-              # median_percentile = median(pct)), by = gene]
+# median_percentile = median(pct)), by = gene]
 
 ##############################################################################################################
 ## Detect if there are regions of x contiguous (<50bp) CpGs or more in each genes with a percentile above y ##
