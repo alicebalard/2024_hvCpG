@@ -88,18 +88,20 @@ getTargets <- function(cpgs) pctSD[J(cpgs), nomatch = NULL]
 
 binWidth <- 10  # percentile bin size (e.g. 5 or 10)
 
-## For a set of CpGs, count (CpG x cell type) pairs in each SD percentile bin,
-## then divide by the number of CpGs -> average number of cell types per CpG.
-## Column by column with tabulate(), so the table is never reshaped/copied in full.
-## Percentile 100 (the maximum) goes into the last bin.
+## For a set of CpGs, take ALL (CpG x cell type) SD percentiles together and
+## compute the **proportion** falling in each percentile bin -> a histogram that
+## sums to 1 (100%) per set of CpGs.
+## Column by column with tabulate(), so the big table is never copied in full.
+## Percentile 100 (the maximum) goes into the last bin; NAs are ignored.
 nBins <- 100 / binWidth
 countPerBin <- function(cpgs) {
   m <- getTargets(cpgs)
   counts <- Reduce(`+`, lapply(cellTypes, function(ct) {
     binIndex <- pmin(m[[ct]] %/% binWidth, nBins - 1L) + 1L  # 0-9 -> 1, ..., 90-100 -> 10
-    tabulate(binIndex, nbins = nBins)                          # NA are ignored
+    tabulate(binIndex, nbins = nBins)
   }))
-  data.table(bin = (seq_len(nBins) - 1) * binWidth, nCellTypes = counts / nrow(m))
+  data.table(bin  = (seq_len(nBins) - 1) * binWidth,
+             prop = counts / sum(counts))                     # proportion of all pairs
 }
 
 pctBinDT <- rbind(
@@ -108,20 +110,19 @@ pctBinDT <- rbind(
   data.table(group = "Top 10%", countPerBin(top10pcCpGs)))
 pctBinDT[, group := factor(group, levels = c("Top 1%", "Top 5%", "Top 10%"))]
 
-## Expected for random CpGs: their SD percentiles are spread evenly, so each bin
-## gets (average number of cell types with an SD per CpG) / number of bins.
-## pctSD[[ct]] reads one column without copying the table.
-nWithSD <- sum(sapply(cellTypes, function(ct) sum(!is.na(pctSD[[ct]])))) / nrow(pctSD)
-expectedRandomBin <- nWithSD / nBins
+## Expected for random CpGs: SD percentiles are spread evenly across bins,
+## so each bin holds 1 / nBins of all (CpG x cell type) pairs (10% with bins of 10)
+expectedRandomBin <- 1 / nBins
 
 ## Plot
-plot <- ggplot(pctBinDT, aes(x = bin + binWidth / 2, y = nCellTypes, fill = group)) +
+plot <- ggplot(pctBinDT, aes(x = bin + binWidth / 2, y = prop, fill = group)) +
   geom_col(position = "dodge", width = binWidth * 0.9) +
   geom_hline(yintercept = expectedRandomBin, linetype = "dashed", colour = "grey40") +
   scale_x_continuous(breaks = seq(0, 100, by = binWidth)) +
+  scale_y_continuous(labels = scales::percent) +              # 0.1 -> "10%"
   scale_fill_brewer(palette = "Pastel1") +
   labs(x = "SD percentile (within cell type)",
-       y = "Average number of cell types per CpG in which\nthe top hvCpG fall in a given SD percentile",
+       y = "% of (CpG x cell type) pairs",
        fill = "hvCpG score") +
   theme_minimal() +
   theme(legend.position = "inside", 
@@ -137,38 +138,27 @@ ggplot2::ggsave(
 ################################################################################
 ## Numbers for the Fig. 2 results text
 
-## Per group: average number of cell types with an SD estimate per CpG
-## (= sum over all bins; ~46)
-totDT <- pctBinDT[, .(nTotal = sum(nCellTypes)), by = group]
+## Share of (CpG x cell type) pairs in the top SD bin (90-100), and fold vs chance
+topDT <- pctBinDT[bin == 100 - binWidth, .(group, pctTop = 100 * prop)]
+topDT[, foldVsChance := pctTop / (100 * expectedRandomBin)]   # chance = 10%
 
-## Per group: average number of cell types in the top SD bin (90-100)
-topDT <- pctBinDT[bin == 100 - binWidth, .(group, nTop = nCellTypes)]
-topDT <- merge(topDT, totDT, by = "group")
-topDT[, pctTop := 100 * nTop / nTotal]        # % of cell types in the top bin
-topDT[, foldVsChance := pctTop / binWidth]    # chance = binWidth % (10%)
-
-## Per group: highest bin value below the 60th percentile
-lowDT <- pctBinDT[bin < 60, .(maxLow = max(nCellTypes)), by = group]
+## Highest share in any bin below the 60th percentile
+lowDT <- pctBinDT[bin < 60, .(maxLow = 100 * max(prop)), by = group]
 
 topDT
 lowDT
-expectedRandomBin
 
 ## Fill in the text
 g <- function(dt, grp, col) dt[group == grp][[col]]
 cat(sprintf(paste0(
-  "For top 1%% hvCpGs, the SD was in the top %d%% of its cell type in an average of ",
-  "%.1f of %d cell types (%.0f%%), about %.0f times more than the %d%% expected by chance. ",
-  "This enrichment weakened as the threshold was relaxed: %.1f cell types (%.0f%%) for the ",
-  "top 5%% and %.1f cell types (%.0f%%) for the top 10%%. Few hvCpGs fell in the lower SD ",
-  "percentiles. Each bin below the 60th percentile contained at most %.1f cell types per CpG, ",
-  "below the %.1f expected by chance.\n"),
-  binWidth,
-  g(topDT, "Top 1%", "nTop"), length(cellTypes), g(topDT, "Top 1%", "pctTop"),
-  g(topDT, "Top 1%", "foldVsChance"), binWidth,
-  g(topDT, "Top 5%", "nTop"),  g(topDT, "Top 5%", "pctTop"),
-  g(topDT, "Top 10%", "nTop"), g(topDT, "Top 10%", "pctTop"),
-  max(lowDT$maxLow), expectedRandomBin))
+  "For top 1%% hvCpGs, %.0f%% of (CpG x cell type) SD values fell in the top %d%% of their ",
+  "cell type, about %.0f times the %.0f%% expected by chance. This enrichment weakened as ",
+  "the threshold was relaxed: %.0f%% for the top 5%% and %.0f%% for the top 10%%. ",
+  "Each bin below the 60th percentile held at most %.1f%% of values.\n"),
+  g(topDT, "Top 1%", "pctTop"), binWidth, g(topDT, "Top 1%", "foldVsChance"),
+  100 * expectedRandomBin,
+  g(topDT, "Top 5%", "pctTop"), g(topDT, "Top 10%", "pctTop"),
+  max(lowDT$maxLow)))
 
 #################################################
 ## Same plot, but for the germlayer candidates ##
@@ -197,14 +187,15 @@ glBinDT <- rbindlist(lapply(categories, function(cat) {
 glBinDT[, group := factor(group, levels = unique(group))]  # keep the order of `categories`
 
 ## Plot: one panel per category (8 groups side by side would be too crowded)
-plotGL <- ggplot(glBinDT, aes(x = bin + binWidth / 2, y = nCellTypes, fill = group)) +
+plotGL <- ggplot(glBinDT, aes(x = bin + binWidth / 2, y = prop, fill = group)) +
   geom_col(width = binWidth * 0.9) +
   geom_hline(yintercept = expectedRandomBin, linetype = "dashed", colour = "grey40") +
   facet_wrap(~ group, ncol = 4) +
   scale_x_continuous(breaks = seq(0, 100, by = 20)) +
   scale_fill_brewer(palette = "Pastel1") +
+  scale_y_continuous(labels = scales::percent) +
   labs(x = "SD percentile (within cell type)",
-       y = "Average number of cell types per CpG in which\nthe CpGs fall in a given SD percentile") +
+       y = "% of (CpG x cell type) pairs") +
   theme_minimal() +
   theme(legend.position = "none")   # the panel titles already name the groups
 plotGL
@@ -212,3 +203,80 @@ plotGL
 ggplot2::ggsave(
   filename = here::here("B_MultiTissues/dataOut/figures/script06/SDaccrossTissues_germLayerCandidates.pdf"),
   plot = plotGL, width = 10, height = 5)
+
+################################################################################
+## Example CpG for a talk: hypervariable in ONE germ layer only
+## Histogram of its SD percentile across cell types, split into
+## (left) cell types of its own germ layer, (right) all other cell types
+################################################################################
+exampleCat   <- "meso_only"   # category to take the example from (e.g. "ecto_only")
+exampleLayer <- "Meso"        # its germ layer, spelled as in the metadata ("Endo"/"Meso"/"Ecto")
+layerNames   <- c(Endo = "Endoderm", Meso = "Mesoderm", Ecto = "Ectoderm")
+
+## 1. Germ layer of each cell type (label built as in S01: "Source Tissue - Cell type")
+meta <- fread(here("B_MultiTissues/01_dataPrep/SupTab1_Loyfer2023_amended.csv"))
+meta[, cellType := paste(`Source Tissue`, `Cell type`, sep = " - ")]
+ctLayer <- unique(meta[cellType %in% cellTypes, .(cellType, germLayer = `Germ layer`)])
+stopifnot(!anyDuplicated(ctLayer$cellType))   # one germ layer per cell type
+table(ctLayer$germLayer)                      # number of cell types per layer
+
+## 2. SD percentiles of all CpGs in the category, one row per CpG x cell type
+cand <- getTargets(germLayerCandidates[category == exampleCat, cpg_site])
+candLong <- melt(cand, id.vars = "chr_pos", measure.vars = cellTypes,
+                 variable.name = "cellType", value.name = "pctSD", na.rm = TRUE)
+candLong[, cellType := as.character(cellType)]
+candLong <- merge(candLong, ctLayer, by = "cellType")
+candLong[, own := germLayer == exampleLayer]  # TRUE = cell type of its own layer
+
+## 3. Pick the clearest example: largest gap between its mean SD percentile in
+##    own-layer cell types and in the other cell types (needs >= 5 of each)
+contrast <- candLong[, .(meanOwn   = mean(pctSD[own]),  nOwn   = sum(own),
+                         meanOther = mean(pctSD[!own]), nOther = sum(!own)),
+                     by = chr_pos][nOwn >= 5 & nOther >= 5]
+contrast <- contrast[order(-(meanOwn - meanOther))]
+head(contrast)   # check the top few
+exampleCpG <- contrast$chr_pos[1]
+
+## 4. Data for the plot: one row per cell type of the example CpG
+ex <- candLong[chr_pos == exampleCpG]
+
+## Panel labels with the number of cell types (= 100% of each panel)
+ownLabel   <- sprintf("%s cell types (n = %d)", layerNames[exampleLayer], ex[own == TRUE, .N])
+otherLabel <- sprintf("%s cell types (n = %d)",
+                      paste(layerNames[setdiff(names(layerNames), exampleLayer)], collapse = " + "),
+                      ex[own == FALSE, .N])
+ex[, panel := factor(ifelse(own, ownLabel, otherLabel), levels = c(ownLabel, otherLabel))]
+
+## Bin the SD percentiles (0-9 -> 0, ..., 90-100 -> 90; percentile 100 goes into the last bin)
+ex[, bin := pmin(pctSD %/% binWidth, nBins - 1L) * binWidth]
+
+## Count cell types per panel x bin, including empty bins (so every bar position exists)
+histDT <- ex[CJ(panel = levels(panel), bin = (seq_len(nBins) - 1L) * binWidth),
+             on = .(panel, bin), .N, by = .EACHI]
+histDT[, panel := factor(panel, levels = c(ownLabel, otherLabel))]
+
+## Percentage WITHIN each panel: divided by that panel's own number of cell types
+histDT[, pct := 100 * N / sum(N), by = panel]
+histDT[, label := ifelse(N > 0, sprintf("%.0f%%\n(%d)", pct, N), "")]  # "% (count)" on bars
+histDT
+
+## 5. Plot: bars = % of cell types in each SD percentile bin, separately per panel
+p_ex <- ggplot(histDT, aes(x = bin + binWidth / 2, y = pct, fill = panel)) +
+  geom_col(width = binWidth * 0.95) +
+  geom_text(aes(label = label), vjust = -0.3, size = 3, lineheight = 0.9) +
+  geom_hline(yintercept = 100 / nBins, linetype = "dashed", colour = "grey40") +  # 10% = even spread
+  facet_wrap(~ panel) +
+  scale_x_continuous(breaks = seq(0, 100, by = 20)) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"),
+                     expand = expansion(mult = c(0, 0.15))) +   # room for the labels
+  scale_fill_manual(values = c("firebrick", "grey60")) +
+  labs(title = sprintf("%s: hypervariable in %s only", exampleCpG,
+                       tolower(layerNames[exampleLayer])),
+       x = "SD percentile (within cell type)", y = "% of cell types") +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+p_ex
+
+ggplot2::ggsave(
+  filename = here::here(sprintf("B_MultiTissues/dataOut/figures/script06/exampleCpG_%s.pdf", exampleCat)),
+  plot = p_ex, width = 9, height = 4.5)
