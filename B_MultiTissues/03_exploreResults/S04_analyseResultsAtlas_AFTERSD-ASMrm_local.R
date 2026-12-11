@@ -1130,6 +1130,110 @@ if (!file.exists(here(paste0("gitignore/TEplot_plotclass_", variant, ".RDS")))){
   
 }
 
+###############################################################################
+## Distance to nearest ERV1 / ERVK: replicate Derakhshan et al. 2022 Fig. 2D ##
+##   For each CpG set: proportion of CpGs located <= x bp from the nearest    ##
+##   ERV1 (or ERVK) element (RepeatMasker), x = 1, 2, ..., 10 kb.             ##
+##   CpGs inside an element have distance 0.                                  ##
+##   Error bars = bootstrapped 95% CIs (CpGs resampled with replacement).     ##
+###############################################################################
+if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/ERVdistance.pdf"))) {
+  
+  ## ---- 0. ERV elements (RepeatMasker hg38, as in the TE block) -------------------
+  if (!exists("te_regions")) {
+    ah <- AnnotationHub(); rmskhg38 <- ah[["AH111333"]]
+    te_regions <- rmskhg38[mcols(rmskhg38)$repClass %in%
+                             c("LINE", "SINE", "LTR", "DNA", "RC", "Retroposon")]
+  }
+  erv <- list(ERV1 = te_regions[mcols(te_regions)$repFamily == "ERV1"],
+              ERVK = te_regions[mcols(te_regions)$repFamily == "ERVK"])
+  
+  ## ---- 1. CpG sets (all restricted to CpGs covered in our 3-layer data) ----------
+  covered <- table3layers_coveredIn3dt$chr_pos
+  set.seed(1234)
+  
+  ## Our 180 top-1% hvCpGs on the array + 180 mQTL-matched controls
+  ## (made in B_MultiTissues/01_dataPrep/prepareControls_Julius_mytop1pc.R; hg38 chr_pos)
+  pairs180 <- read.table(here("B_MultiTissues/01_dataPrep/cistrans_GoDMC_mytop1pchv_matched_control.txt"),
+                         header = TRUE)
+  cpg_sets <- list(
+    "top 1% hvCpGs"                         = top99q_CpGs,
+    "top 1% hvCpGs on array, matched"      = pairs180$hvCpG_name,
+    "mQTL-matched controls"       = pairs180$controlCpG_name,
+    "background (random from all covered CpGs)"         = sample(covered, 1e6)) # random 1M, for speed
+
+  ## ---- 2. Distance from each CpG to the nearest element of a family --------------
+  dist_to_nearest <- function(cpgs, elements) {
+    gr <- makeGRfromMyCpGPos(cpgs, "set")
+    d  <- rep(Inf, length(gr))                   # Inf if no element on that chromosome
+    hit <- distanceToNearest(gr, elements, ignore.strand = TRUE)
+    d[queryHits(hit)] <- mcols(hit)$distance     # 0 = CpG inside an element
+    d
+  }
+  
+  ## ---- 3. Proportion of CpGs <= x bp, with bootstrapped 95% CI -------------------
+  xs <- seq(1000, 10000, by = 1000)
+  B  <- 1000
+  prop_le <- function(i) {                       # i = bin index from findInterval()
+    cumsum(tabulate(i + 1L, nbins = length(xs) + 1L))[seq_along(xs)] / length(i)
+  }
+  boot_props <- function(d) {
+    i    <- findInterval(d, xs, left.open = TRUE)   # d <= xs[j]  <=>  i <= j - 1
+    obs  <- prop_le(i)
+    boot <- replicate(B, prop_le(sample(i, replace = TRUE)))   # length(xs) x B
+    data.table(distance = xs, prop = obs,
+               lo = apply(boot, 1, quantile, 0.025),
+               hi = apply(boot, 1, quantile, 0.975))
+  }
+  
+  ervDT <- rbindlist(lapply(names(erv), function(fam)
+    rbindlist(lapply(names(cpg_sets), function(s) {
+      res <- boot_props(dist_to_nearest(cpg_sets[[s]], erv[[fam]]))
+      res[, `:=`(family = fam, set = s, n = length(cpg_sets[[s]]))]
+    }))))
+  ervDT[, set := factor(set, levels = names(cpg_sets))]
+  print(ervDT[distance %in% c(1000, 5000, 10000)])
+  
+  ## ---- 4. Plots (as in Derakhshan et al. Fig. 2D), two comparisons ---------------
+  erv_cols <- c("top 1% hvCpGs"                             = "orange",
+                "top 1% hvCpGs on array, matched"           = "#E6AB02",
+                "mQTL-matched controls"                     = "grey75",
+                "background (random from all covered CpGs)" = "grey40")
+  
+  ## Legend labels with the number of CpGs in each set
+  lab_n <- setNames(sprintf("%s (n = %s)", names(cpg_sets),
+                            format(lengths(cpg_sets), big.mark = ",", trim = TRUE)),
+                    names(cpg_sets))
+  
+  ## One plot for a chosen subset of the CpG sets
+  plot_erv <- function(sets) {
+    d <- ervDT[set %in% sets]
+    d[, set := factor(set, levels = sets)]                 # keep the given order
+    ggplot(d, aes(x = factor(distance), y = prop, fill = set)) +
+      geom_col(position = position_dodge(0.85), width = 0.8) +
+      geom_errorbar(aes(ymin = lo, ymax = hi), position = position_dodge(0.85), width = 0.3) +
+      facet_grid(family ~ ., scales = "free_y") +
+      scale_fill_manual(values = erv_cols[sets], labels = lab_n[sets], name = NULL) +
+      labs(x = "distance (bp)",
+           y = "Proportion of CpGs located <= x bp\nfrom nearest ERV") +
+      guides(fill = guide_legend(nrow = 2)) +
+      theme_bw(base_size = 12) +
+      theme(legend.position = "top")
+  }
+  
+  ## A: our array hvCpGs vs their mQTL-matched controls (as in Derakhshan et al.)
+  pERV_matched <- plot_erv(c("top 1% hvCpGs on array, matched", "mQTL-matched controls"))
+  ## B: all top 1% hvCpGs vs background
+  pERV_all     <- plot_erv(c("top 1% hvCpGs", "background (random from all covered CpGs)"))
+  
+  ggsave(here("B_MultiTissues/dataOut/figures/script04/ERVdistance_pERV_matched.pdf"),
+         pERV_matched, width = 14, height = 6, bg = "white")
+  ggsave(here("B_MultiTissues/dataOut/figures/script04/ERVdistance_pERV_all.pdf"),
+         pERV_all, width = 14, height = 6, bg = "white")
+  saveRDS(list(ervDT = ervDT, plot_matched = pERV_matched, plot_all = pERV_all),
+          here(paste0("gitignore/ERVdistance_", variant, ".RDS")))
+}
+
 ########################################################################
 ## KZFP BINDING-SITE enrichment of top 1% hypervariable CpGs          ##
 ##                                                                    ##
