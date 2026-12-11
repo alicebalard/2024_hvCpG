@@ -12,10 +12,6 @@ source(here("B_MultiTissues", "quiet_library.R"))
 if (!exists("functionsLoaded")) {
   source(here("B_MultiTissues/03_exploreResults", "functions.R"))}
 
-## Add previous MEs including Maria's results
-## Load the set of previously tested MEs & vmeQTL
-# if (!exists("previousSIVprepared")) {
-# source(here("B_MultiTissues/03_exploreResults/prepPreviousSIV.R"))}
 #####################################################################
 
 variant  <- "SNP_SDASMrm"
@@ -277,11 +273,11 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
     cowplot::plot_grid(plotlist = sc,
                        labels = c("A", "B", "C"), nrow = 1),
     legend, nrow = 1, rel_widths = c(1, 0.12))
-
+  
   bottom_row <- cowplot::plot_grid(
     plotlist = list(p_top), labels = c("D"),
     nrow = 1)
-
+  
   ggsave(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"),
          cowplot::plot_grid(top_row, bottom_row, nrow = 2, rel_heights = c(1,2)),
          width = 12, height = 10, dpi = 300, bg = "white")
@@ -329,10 +325,36 @@ message(sprintf("Wrote %d CpGs to extract", uniqueN(cpg_category$cpg_site)))
 #   --output /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/gitignore/CpG2extractS05.tsv --minCov 10
 # send CpG2extractS05.tsv to local
 
-## Aditionally:
+## Second plot:
+## Top 1% on the array, matching goDMC controls on the array:
+
+## File made in B_MultiTissues/01_dataPrep/prepareControls_Julius_mytop1pc.R 
+hvCpG_w_matched_control.1pc.df <- read.table(
+  here(paste0("B_MultiTissues/01_dataPrep/cistrans_GoDMC_mytop1pchv_matched_control.txt")),
+  header = T)
+
+length(c(hvCpG_w_matched_control.1pc.df$hvCpG_name, hvCpG_w_matched_control.1pc.df$controlCpG_name))
+# 360
+
+writeLines(c(hvCpG_w_matched_control.1pc.df$hvCpG_name, hvCpG_w_matched_control.1pc.df$controlCpG_name),
+           here("B_MultiTissues/dataOut/CpG2extractS05_180top1pc180controls.txt"))
+
+## --- Extraction (run on pchuckle, then copy the .tsv back) --------------------
+# NB: cpg_list and output arguments change for each call
+# In pchuckle (after git pull):
+# source /share/apps/source_files/python/python-3.13.0a6.source
+# cd /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/03_exploreResults
+# python3 S00_extractRawMethylationForTargetCpG.py \
+#   --cpg_list /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/dataOut/CpG2extractS05_180top1pc180controls.txt \
+#   --cpg_bed /SAN/ghlab/epigen/Alice/hvCpG_project/data/WGBS_human/AtlasLoyfer/wgbs_tools/references/hg38/CpG.bed.gz \
+#   --beta_files "/SAN/ghlab/epigen/Alice/hvCpG_project/data/WGBS_human/AtlasLoyfer/betaFiles/GSM*.hg38.beta" \
+#   --meta /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/B_MultiTissues/01_dataPrep/SupTab1_Loyfer2023_amended.csv \
+#   --output /SAN/ghlab/epigen/Alice/hvCpG_project/code/2024_hvCpG/gitignore/CpG2extractS05_180top1pc180controls.tsv --minCov 10
+# send CpG2extractS05_180top1pc180controls.tsv to local
+
+## Finally, third plot:
 ## Top 1% genome-wide hvCpGs (same definition as the other figures): kept SEPARATE
 ## from cat_cpgs (they may overlap the layer categories, e.g. 10 endomeso CpGs).
-## Own list -> own extraction -> own figure.
 top1pc <- readRDS(here("gitignore/table3layers_coveredIn3dt.RDS"))[
   percentile_logBF_per_ds_allLayers >= 99, chr_pos]
 writeLines(top1pc, here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt"))
@@ -432,7 +454,8 @@ perm_test <- function(d1, d2, grp, B) {
 }
 
 concordance_figure <- function(methX, set_labels, file, use_deviation = TRUE,
-                               min_donors = 2, B = 2000, max_cpg_test = Inf, seed = 1234) {
+                               min_donors = 2, B = 2000, max_cpg_test = Inf, 
+                               seed = 1234, redframe = TRUE) {
   set.seed(seed)
   
   ## 1. Donors with >= 2 tissues; tissues with >= min_donors donors
@@ -469,6 +492,17 @@ concordance_figure <- function(methX, set_labels, file, use_deviation = TRUE,
   
   print(pairs[, .(n_pairs = .N, n_donors = uniqueN(patient_id)), by = layer_pair])
   
+  ## Row labels with a second line: number of tissue pairs and donors
+  ## (relabel the factor here, so w, testDT and the plot all carry the new labels)
+  cnt      <- pairs[, .(n_pairs = .N, n_donors = uniqueN(patient_id)), by = layer_pair]
+  
+  lab_rows <- setNames(sprintf("%s\n%d cell-type pairs in total\nfrom %d people",
+                               cnt$layer_pair, cnt$n_pairs, cnt$n_donors),
+                       as.character(cnt$layer_pair))
+  
+  pairs[, layer_pair := factor(lab_rows[as.character(layer_pair)],
+                               levels = lab_rows[levels(layer_pair)])]   # keep row order
+  
   ## 4. One row per tissue pair x CpG: value in tissue 1 (v1) and tissue 2 (v2)
   w <- merge(pairs, m[, .(patient_id, tissue1 = source_tissue_celltype, cpg_site, category, v1 = value)],
              by = c("patient_id", "tissue1"), allow.cartesian = TRUE)
@@ -497,67 +531,118 @@ concordance_figure <- function(methX, set_labels, file, use_deviation = TRUE,
   print(testDT[order(layer_pair, set)])
   
   ## 6. Plot: one lm line per tissue pair, coloured by donor; dashed = y = x;
-  ##    red frame = mean r > 0.5 and significant
+  
+  ## Axis range: symmetric, covering all deviations in both cell types
+  lim <- if (use_deviation) c(-1, 1) * max(abs(c(w$v1, w$v2)), na.rm = TRUE) else c(0, 1)
+  
   p <- ggplot(w, aes(v1, v2, group = pair, colour = factor(patient_id))) +
     geom_abline(slope = 1, intercept = 0, linetype = 2, colour = "grey50") +
     geom_smooth(method = "lm", se = FALSE, linewidth = 0.5, na.rm = TRUE) +
     facet_grid(layer_pair ~ set) +
     geom_text(data = testDT[label != ""], aes(x = -Inf, y = Inf, label = label),
               hjust = -0.05, vjust = 1.3, size = 4, inherit.aes = FALSE) +
-    geom_rect(data = testDT[!is.na(r) & r > 0.5 & p_adj < 0.05],
-              aes(xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf),
-              fill = NA, colour = "red", linewidth = 1, inherit.aes = FALSE) +
-    coord_equal(xlim = if (use_deviation) NULL else c(0, 1),
-                ylim = if (use_deviation) NULL else c(0, 1)) +
+    ## Same symmetric range on both axes -> square panels (no blank margins),
+    ## and y = x stays at 45 degrees
+    coord_equal(xlim = lim, ylim = lim) +
+    scale_x_continuous(breaks = c(-0.5, 0, 0.5)) +   # avoids "1.0-1.0" overlapping between panels
+    scale_y_continuous(breaks = c(-0.5, 0, 0.5)) +
     theme_minimal(base_size = 12) +
     theme(legend.position = "none") +
     labs(x = if (use_deviation) "DNAm deviation from other donors, cell type 1" else "DNAm, cell type 1",
          y = if (use_deviation) "DNAm deviation from other donors, cell type 2" else "DNAm, cell type 2")
   
-  ggsave(file, p, width = 1.5 + 2 * uniqueN(w$set), height = 2.2 * uniqueN(w$layer_pair),
+  ##    red frame = mean r > 0.5 and significant
+  if (redframe){
+    p <- p +  geom_rect(data = testDT[!is.na(r) & r > 0.5 & p_adj < 0.05],
+                        aes(xmin = -Inf, xmax = Inf, ymin = -Inf, ymax = Inf),
+                        fill = NA, colour = "red", linewidth = 1, inherit.aes = FALSE)  
+  }
+  
+  ggsave(file, p, width = 2.5 + 2.2 * uniqueN(w$set), 
+         height = 1.2 + 2.2 * uniqueN(w$layer_pair),
          bg = "white")
   list(testDT = testDT, plot = p, pairs = pairs)
 }
 
 ## ---- Figure 1: candidate categories (as before) --------------------------------
-set_labels <- c(control_none    = "Not hv\n(control)",
-                ecto_only       = "Ectoderm\nonly",
-                endo_only       = "Endoderm\nonly",
-                meso_only       = "Mesoderm\nonly",
-                endoecto        = "Endoderm +\nectoderm",
-                endomeso        = "Endoderm +\nmesoderm",
-                mesoecto        = "Mesoderm +\nectoderm",
-                control_3layers = "All 3 layers\n(control)")
+if (!file.exists(here("gitignore/S05_testDT.RDS"))){
+  set_labels <- c(control_none    = "Not hv\n(control)",
+                  ecto_only       = "Ectoderm\nonly",
+                  endo_only       = "Endoderm\nonly",
+                  meso_only       = "Mesoderm\nonly",
+                  endoecto        = "Endoderm +\nectoderm",
+                  endomeso        = "Endoderm +\nmesoderm",
+                  mesoecto        = "Mesoderm +\nectoderm",
+                  control_3layers = "All 3 layers\n(control)")
+  
+  res_cat <- concordance_figure(
+    meth, set_labels,
+    file = here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors.pdf"))
+  #      layer_pair n_pairs n_donors
+  # 1: Meso vs Meso      83        9
+  # 2: Ecto vs Ecto       5        5
+  # 3: Endo vs Endo      23       13
+  # 4: Endo vs Meso       4        3
+  
+  saveRDS(res_cat$testDT, here("gitignore/S05_testDT.RDS"))
+}
 
-res_cat <- concordance_figure(
-  meth, set_labels,
-  file = here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors.pdf"))
-#      layer_pair n_pairs n_donors
-# 1: Meso vs Meso      83        9
-# 2: Ecto vs Ecto       5        5
-# 3: Endo vs Endo      23       13
-# 4: Endo vs Meso       4        3
+# ---- Figure 2: 180 top-1% hvCpGs on the array vs their 180 matched controls -----
+if (!file.exists(here("gitignore/S05_testDT_180top1pc180controls.RDS"))){
+  meth_top <- fread(here("gitignore/CpG2extractS05_180top1pc180controls.tsv"))
+  
+  ## Right file? Every extracted CpG must be one of the 180 + 180
+  hv_ids   <- hvCpG_w_matched_control.1pc.df$hvCpG_name
+  ctrl_ids <- hvCpG_w_matched_control.1pc.df$controlCpG_name
+  stopifnot(all(unique(meth_top$cpg_site) %in% c(hv_ids, ctrl_ids)))
+  stopifnot(!any(hv_ids %in% ctrl_ids))        # a CpG can't be both hv and control
+  
+  meth_top <- unique(meth_top, by = c("cpg_site", "patient_id", "source_tissue_celltype"))
+  meth_top <- merge(meth_top, unique(loyfer[, .(source_tissue_celltype, germ_layer = `Germ layer`)]),
+                    by = "source_tissue_celltype", all.x = TRUE)
+  
+  ## Category: hvCpG or its matched control (decides the column)
+  meth_top[, category := fifelse(cpg_site %in% hv_ids, "top1pc_hv", "matched_control")]
+  meth_top[, .(n_cpg = uniqueN(cpg_site)), by = category]   # expect 180 each
+  
+  ## Column order = order of set_labels: controls left, hvCpGs right
+  res_top <- concordance_figure(
+    meth_top,
+    c(matched_control = "Matched controls\n(GoDMC)",
+      top1pc_hv       = "Top 1% hvCpGs\n(on the array)"),
+    file = here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors_180top1pc180controls.pdf"),
+    redframe = FALSE)
+  ## (no max_cpg_test needed: only 180 CpGs per column)
+  
+  #      layer_pair n_pairs n_donors
+  # 1: Meso vs Meso      83        9
+  # 2: Ecto vs Ecto       5        5
+  # 3: Endo vs Endo      23       13
+  # 4: Endo vs Meso       4        3
+  
+  saveRDS(res_top$testDT, here("gitignore/S05_testDT_180top1pc180controls.RDS"))
+}
 
-saveRDS(res_cat$testDT, here("gitignore/S05_testDT.RDS"))
-
-# ---- Figure 2: full top 1% genome-wide hvCpGs (1 column) ------------------------
-meth_top <- fread(here("gitignore/CpG2extractS05_top1pc.tsv"))
-stopifnot(all(unique(meth_top$cpg_site) %in% top1pc))   # right file?
-meth_top <- unique(meth_top, by = c("cpg_site", "patient_id", "source_tissue_celltype"))
-meth_top <- merge(meth_top, unique(loyfer[, .(source_tissue_celltype, germ_layer = `Germ layer`)]),
-                  by = "source_tissue_celltype", all.x = TRUE)
-meth_top[, category := "top1pc"]
-
-res_top <- concordance_figure(
-  meth_top, c(top1pc = "Top 1% hvCpGs\n(all layers)"),
-  file = here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors_top1pc.pdf"),
-  max_cpg_test = 10000)          # test on 10k random CpGs; lines use all ~200k
-#      layer_pair n_pairs n_donors
-# 1: Meso vs Meso      83        9
-# 2: Ecto vs Ecto       5        5
-# 3: Endo vs Endo      23       13
-# 4: Endo vs Meso       4        3
-saveRDS(res_top$testDT, here("gitignore/S05_testDT_top1pc.RDS"))
+# ---- Figure 3: full top 1% genome-wide hvCpGs (1 column) ------------------------
+# if (!file.exists(here("gitignore/S05_testDT_top1pc.RDS"))){
+#   meth_top <- fread(here("gitignore/CpG2extractS05_top1pc.tsv"))
+#   stopifnot(all(unique(meth_top$cpg_site) %in% top1pc))   # right file?
+#   meth_top <- unique(meth_top, by = c("cpg_site", "patient_id", "source_tissue_celltype"))
+#   meth_top <- merge(meth_top, unique(loyfer[, .(source_tissue_celltype, germ_layer = `Germ layer`)]),
+#                     by = "source_tissue_celltype", all.x = TRUE)
+#   meth_top[, category := "top1pc"]
+#   
+#   res_top <- concordance_figure(
+#     meth_top, c(top1pc = "Top 1% hvCpGs\n(all layers)"),
+#     file = here("B_MultiTissues/dataOut/figures/script05/tissueConcordanceWithinDonors_top1pc.pdf"),
+#     max_cpg_test = 10000, redframe = FALSE)          # test on 10k random CpGs; lines use all ~200k
+#   #      layer_pair n_pairs n_donors
+#   # 1: Meso vs Meso      83        9
+#   # 2: Ecto vs Ecto       5        5
+#   # 3: Endo vs Endo      23       13
+#   # 4: Endo vs Meso       4        3
+#   saveRDS(res_top$testDT, here("gitignore/S05_testDT_top1pc.RDS"))
+# }
 
 ################################################################################
 ## PART C — within-layer systemic concordance per CpG                          ##

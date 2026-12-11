@@ -27,6 +27,7 @@ library(here)
 load(here(paste0("gitignore/table3layers_coveredIn3_30_11_26.Rda")))
 
 target = "top1pc"
+# target = "top10pc"
 
 if (target == "top10pc"){
   x <- quantile(table3layers_coveredIn3$logBF_per_ds_allLayers, probs = 0.90, na.rm = FALSE)
@@ -49,9 +50,10 @@ source(here("B_MultiTissues/03_exploreResults/makeProbes2GenDictionary.R"))
 target_CpGs_probes <- na.omit(dico$CpG[match(target_CpGs, dico$chrpos_hg38)])
 length(target_CpGs_probes)
 length(target_CpGs)
+length(target_CpGs_probes)/length(target_CpGs)*100
 
-# 2,058 of my 202,493 top 1% hvCpGs are covered in the 450k array
-# 60,761 of my 2,024,929 top 10% hvCpGs are covered in the 450k array
+# 2,058 of my 202,493 top 1% hvCpGs are covered in the 450k array (1%)
+# 60,761 of my 2,024,929 top 10% hvCpGs are covered in the 450k array (3%)
 
 # 2. Load GoDMC summary‐level mQTL data
 # (http://mqtldb.godmc.org.uk/downloads) --> dl then rm after script run because large file
@@ -434,6 +436,10 @@ nrow(hvCpG_w_matched_control.df)
 
 # 1%: 180 match/control
 # 10%: 16294 match/control
+
+## Same data frame, every column converted from CpG ID to hg38 chr_pos
+hvCpG_w_matched_control.df[] <- lapply(hvCpG_w_matched_control.df, function(x)
+  dico$chrpos_hg38[match(x, dico$CpG)])
 
 #save the dataframe of hvCpGs and matched controls 
 write_delim(hvCpG_w_matched_control.df, file =
