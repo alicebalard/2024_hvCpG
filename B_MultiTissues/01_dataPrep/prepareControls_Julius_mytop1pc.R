@@ -514,3 +514,92 @@ ggsave(here(paste0("B_MultiTissues/dataOut/figures/final/supp/FigureS_mQTLmatchi
 # the same number of cis and of trans mQTL associations, and B) a mean variance explained by
 # mQTL within 0.5 percentage points in both cis and trans. 180 hvCpGs could be matched.
 # In B, the dashed line is y = x.
+
+################################################################################
+## 11. Figure: methylation variance at hvCpGs vs mQTL-matched controls,       ##
+##     in each cell type of the Loyfer atlas (mimics Derakhshan et al. 2022,   ##
+##     Fig. 1C, with cell types instead of datasets on the x-axis)             ##
+##                                                                             ##
+## Raw beta values of these 180 hvCpGs + 180 matched controls were extracted   ##
+## in B_MultiTissues/03_exploreResults/S05_byGermLayer_local.R ("Second plot"  ##
+## block): list CpG2extractS05_180top1pc180controls.txt, run through           ##
+## S00_extractRawMethylationForTargetCpG.py on pchuckle (coverage >= 10 reads, ##
+## otherwise NA) -> gitignore/CpG2extractS05_180top1pc180controls.tsv          ##
+################################################################################
+set.seed(1234)
+
+## 1. Raw beta values: one row per CpG x sample (long format)
+methMC <- fread(here("gitignore/CpG2extractS05_180top1pc180controls.tsv"))
+
+## Group of each CpG, from the matching table (hg38 chr_pos IDs, as extracted)
+methMC[, group := fcase(cpg_site %in% hvCpG_w_matched_control.df$hvCpG_name,      "hvCpGs",
+                        cpg_site %in% hvCpG_w_matched_control.df$controlCpG_name, "mQTL-matched controls")]
+stopifnot(!anyNA(methMC$group))                      # right file? every CpG must be hv or control
+methMC[, .(n_cpg = uniqueN(cpg_site)), by = group]   # expect 180 each
+
+## Germ layer of each cell type (to group the x-axis)
+loyfer <- fread(here("B_MultiTissues/01_dataPrep/SupTab1_Loyfer2023_amended.csv"))
+loyfer[, source_tissue_celltype := paste0(`Source Tissue`, " - ", `Cell type`)]
+methMC <- merge(methMC, unique(loyfer[, .(source_tissue_celltype, germ_layer = `Germ layer`)]),
+                by = "source_tissue_celltype", all.x = TRUE)
+
+## 2. Variance of beta across samples, for each CpG in each cell type
+##    (only if >= 3 samples have a value, as for the SD percentiles in S01)
+varDT <- methMC[!is.na(methylation),
+                .(n_samples = .N,
+                  variance  = if (.N >= 3) var(methylation) else NA_real_),
+                by = .(cpg_site, group, source_tissue_celltype, germ_layer)][!is.na(variance)]
+uniqueN(varDT$source_tissue_celltype)   # number of cell types plotted (46)
+
+## 3. Median variance across CpGs, per cell type and group,
+##    with a bootstrapped 95% CI (resampling CpGs, B times)
+B <- 1000
+boot_ci <- function(v) quantile(replicate(B, median(sample(v, replace = TRUE))),
+                                c(0.025, 0.975), names = FALSE)
+sumDT <- varDT[, { ci <- boot_ci(variance)
+.(median_var = median(variance), lo = ci[1], hi = ci[2], n_cpg = .N) },
+by = .(group, source_tissue_celltype, germ_layer)]
+
+## x-axis order: by germ layer, then alphabetically
+sumDT[, source_tissue_celltype := factor(
+  source_tissue_celltype,
+  levels = unique(sumDT[order(germ_layer, source_tissue_celltype), source_tissue_celltype]))]
+
+## Numbers for the text: how much more variable are hvCpGs than their controls?
+ratioDT <- dcast(sumDT, source_tissue_celltype ~ group, value.var = "median_var")
+ratioDT[, ratio := `hvCpGs` / `mQTL-matched controls`]
+summary(ratioDT$ratio)          # fold difference in median variance across cell types
+# Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+# 2.729   5.361   6.752   7.065   8.495  12.681 
+
+ratioDT[, sum(ratio > 1)]       # in how many cell types hvCpGs are more variable: 46
+
+## 4. Plot: median variance per cell type (points); optionally with 95% CI
+plot_var <- function(with_ci = FALSE) {
+  p <- ggplot(sumDT, aes(x = source_tissue_celltype, y = median_var, colour = group))
+  if (with_ci) p <- p + geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.4)
+  p + geom_point(size = 1.8) +
+    facet_grid(~ germ_layer, scales = "free_x", space = "free_x") +   # cell types grouped by layer
+    scale_colour_manual(values = c("hvCpGs" = "orange", "mQTL-matched controls" = "darkred"),
+                        name = NULL) +
+    labs(x = NULL, y = "median methylation\nBeta variance") +
+    theme_minimal(base_size = 11) +
+    theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 7),
+          legend.position = "top")
+}
+p_var    <- plot_var(with_ci = FALSE)
+p_var_ci <- plot_var(with_ci = TRUE)
+p_var_ci
+
+ggsave(here(paste0("B_MultiTissues/dataOut/figures/final/supp/FigureS_varianceByCellType_my", target, ".pdf")),
+       p_var, width = 12, height = 5, bg = "white")
+ggsave(here(paste0("B_MultiTissues/dataOut/figures/final/supp/FigureS_varianceByCellType_CI_my", target, ".pdf")),
+       p_var_ci, width = 12, height = 5, bg = "white")
+
+## Legend:
+# Figure SX. Median methylation β variance at the 180 top 1% hvCpGs present on the 450k array
+# with GoDMC mQTLs (orange) and their mQTL-matched controls (dark red; Figure SY), in each cell
+# type of the Loyfer et al. (2023) WGBS atlas. For each CpG and cell type, the variance of β
+# was computed across samples (coverage >= 10 reads; >= 3 samples with data), and the median
+# taken across CpGs. Cell types are grouped by germ layer. Error bars (second version) are
+# bootstrapped 95% confidence intervals (1,000 resamples of CpGs).
