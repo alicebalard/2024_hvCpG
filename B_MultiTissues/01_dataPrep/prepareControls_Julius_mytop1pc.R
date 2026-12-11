@@ -437,6 +437,10 @@ nrow(hvCpG_w_matched_control.df)
 # 1%: 180 match/control
 # 10%: 16294 match/control
 
+## Keep a copy with array probe IDs (cg...) for the matching figure below,
+## before the IDs are converted to hg38 chr_pos
+matched_probes.df <- hvCpG_w_matched_control.df
+
 ## Same data frame, every column converted from CpG ID to hg38 chr_pos
 hvCpG_w_matched_control.df[] <- lapply(hvCpG_w_matched_control.df, function(x)
   dico$chrpos_hg38[match(x, dico$CpG)])
@@ -445,3 +449,68 @@ hvCpG_w_matched_control.df[] <- lapply(hvCpG_w_matched_control.df, function(x)
 write_delim(hvCpG_w_matched_control.df, file =
               here(paste0("B_MultiTissues/01_dataPrep/cistrans_GoDMC_my", target, "hv_matched_control.txt")),
                    col_names = T, quote = "needed")
+
+################################################################################
+## 10. Supplementary figure: hvCpGs vs their mQTL-matched controls             ##
+##   A) number of mQTL associations per CpG (cis + trans), stacked bars         ##
+##   B) mean % variance explained by mQTL: hvCpG (x) vs its matched control (y) ##
+################################################################################
+hv_ids   <- matched_probes.df$hvCpG_name
+ctrl_ids <- matched_probes.df$controlCpG_name
+
+## ---- A. Number of mQTLs per CpG -------------------------------------------------
+nqtl.df <- snp_freq_per_cpg.df %>%
+  filter(cpg_name %in% c(hv_ids, ctrl_ids)) %>%
+  mutate(n_mQTL = cis_snp_freq + trans_snp_freq,                    # total clumped mQTLs
+         group  = ifelse(cpg_name %in% hv_ids, "hvCpGs", "mQTL-matched controls"))
+
+## Highest n on top of the stack, n = 1 at the bottom (as in the original figure of Maria)
+n_levels <- sort(unique(nqtl.df$n_mQTL))
+nqtl.df$n_mQTL <- factor(nqtl.df$n_mQTL, levels = rev(n_levels))
+pal <- setNames(colorRampPalette(RColorBrewer::brewer.pal(9, "YlOrRd"))(length(n_levels)),
+                n_levels)    # light = few, dark = many
+
+pA <- ggplot(nqtl.df, aes(x = group, fill = n_mQTL)) +
+  geom_bar(width = 0.95) +
+  scale_fill_manual(values = pal, name = "n") +
+  labs(x = NULL, y = "Number of CpGs associated\nwith n mQTLs") +
+  theme_minimal(base_size = 12)
+
+## ---- B. Mean % variance explained by mQTL, hvCpG vs its control ------------------
+## Mean over ALL significant (clumped) mQTLs of each CpG, cis and trans together
+meanvar.df <- GoDMC.df %>%
+  group_by(cpg_name) %>%
+  dplyr::summarise(meanvar = 100 * mean(var_explained, na.rm = TRUE)) %>%  # fraction -> %
+  ungroup()
+
+scat.df <- matched_probes.df %>%
+  left_join(dplyr::rename(meanvar.df, hvCpG_name = cpg_name, hv = meanvar),
+            by = "hvCpG_name") %>%
+  left_join(dplyr::rename(meanvar.df, controlCpG_name = cpg_name, ctrl = meanvar),
+            by = "controlCpG_name")
+
+lim <- c(0, max(c(scat.df$hv, scat.df$ctrl), na.rm = TRUE))         # same range on both axes
+
+pB <- ggplot(scat.df, aes(x = hv, y = ctrl)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 2, colour = "grey60") +  # perfect match
+  geom_point(colour = "orange", size = 1.2) +
+  coord_equal(xlim = lim, ylim = lim) +
+  labs(x = "mean % variance explained by mQTL\n(hvCpGs)",
+       y = "mean % variance explained by mQTL\n(mQTL-matched controls)") +
+  theme_minimal(base_size = 12)
+
+## ---- Combine and save --------------------------------------------------------------
+figS <- plot_grid(pA, pB, labels = c("A", "B"), nrow = 1, rel_widths = c(1, 1))
+figS
+
+ggsave(here(paste0("B_MultiTissues/dataOut/figures/final/supp/FigureS_mQTLmatching_my", target, ".pdf")),
+       figS, width = 10, height = 4.5, bg = "white")
+
+## Legend:
+# Figure SX. Matching each hvCpG to a CpG with similar mQTL effects using the GoDMC mQTL analysis.
+# Of the 202,493 top 1% hvCpGs, 2,058 are on the 450k array and 181 have clumped mQTL
+# associations in the GoDMC meta-analysis (Min et al. 2021; cis P < 10⁻⁸, trans P < 10⁻¹⁴).
+# Each was matched to a different control CpG that is not within 10 kb of any hvCpG, with A)
+# the same number of cis and of trans mQTL associations, and B) a mean variance explained by
+# mQTL within 0.5 percentage points in both cis and trans. 180 hvCpGs could be matched.
+# In B, the dashed line is y = x.

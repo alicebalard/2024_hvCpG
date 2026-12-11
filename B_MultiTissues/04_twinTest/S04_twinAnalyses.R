@@ -772,6 +772,13 @@ p_prop <- make_panel("proportion of variance", c(0, 1))
 ggsave(here("B_MultiTissues/dataOut/figures/twin/ACE_hv_vs_mQTLcontrol.pdf"),
        width = 9, height = 7, dpi = 300, bg = "white")
 
+#####***************************#####
+## Save as Figure 4 in "Final" folder
+#####***************************#####
+file.copy(from = here("B_MultiTissues/dataOut/figures/twin/ACE_hv_vs_mQTLcontrol.pdf"),
+          to   = here("B_MultiTissues/dataOut/figures/final/Figure4_twin_ACE_hv_vs_mQTLcontrol.pdf"),
+          overwrite = TRUE)   # replace the copy if it already exists
+
 ################################################################################
 ## GoDMC gives the detected additive genetic variance (mostly cis), ACE gives the
 ## total additive genetic variance, so the comparison, and especially the gap,

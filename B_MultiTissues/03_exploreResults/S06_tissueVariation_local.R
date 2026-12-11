@@ -132,8 +132,15 @@ plot <- ggplot(pctBinDT, aes(x = bin + binWidth / 2, y = prop, fill = group)) +
 plot
 
 ggplot2::ggsave(
-  filename = here::here(paste0("B_MultiTissues/dataOut/figures/script06/SDaccrossTissues.pdf")),
+  filename = here::here("B_MultiTissues/dataOut/figures/script06/SDaccrossTissues.pdf"),
   plot = plot, width = 5, height = 5)
+
+#####***************************#####
+## Save as Figure 2 in "Final" folder
+#####***************************#####
+file.copy(from = here("B_MultiTissues/dataOut/figures/script06/SDaccrossTissues.pdf"),
+          to   = here("B_MultiTissues/dataOut/figures/final/Figure2_script06_SDaccrossTissues.pdf"),
+          overwrite = TRUE)   # replace the copy if it already exists
 
 ################################################################################
 ## Numbers for the Fig. 2 results text

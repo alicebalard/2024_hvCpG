@@ -1576,6 +1576,13 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/MappingVariabilit
       filename = here::here(sprintf(
         "B_MultiTissues/dataOut/figures/script04/MappingVariability.%s", ext)),
       plot = fig, width = 17, height = 10, dpi = 300, bg = "white")
+  
+  #####***************************#####
+  ## Save as Figure 6 in "Final" folder
+  #####***************************#####
+  file.copy(from = here("B_MultiTissues/dataOut/figures/script04/MappingVariability.pdf"),
+            to   = here("B_MultiTissues/dataOut/figures/final/Figure6_script04_MappingVariability.pdf"),
+            overwrite = TRUE)   # replace the copy if it already exists
 }
 
 #######################
@@ -2092,6 +2099,13 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
     filename = here::here(
       "B_MultiTissues/dataOut/figures/script04/CompareWithpreviousMEs.pdf"),
     plot = final_plot, width = 20, height = 16,  dpi = 300, bg = "white")
+  
+  #####***************************#####
+  ## Save as Figure 5 in "Final" folder
+  #####***************************#####
+  file.copy(from = here("B_MultiTissues/dataOut/figures/script04/CompareWithpreviousMEs.pdf"),
+            to   = here("B_MultiTissues/dataOut/figures/final/Figure5_script04_CompareWithpreviousMEs.pdf"),
+            overwrite = TRUE)   # replace the copy if it already exists
   
   ggplot2::ggsave(
     filename = here::here(

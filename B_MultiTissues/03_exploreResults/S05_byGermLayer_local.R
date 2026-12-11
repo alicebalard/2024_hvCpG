@@ -281,6 +281,13 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombyla
   ggsave(here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"),
          cowplot::plot_grid(top_row, bottom_row, nrow = 2, rel_heights = c(1,2)),
          width = 12, height = 10, dpi = 300, bg = "white")
+  
+  #####***************************#####
+  ## Save as Figure 3 in "Final" folder
+  #####***************************#####
+  file.copy(from = here("B_MultiTissues/dataOut/figures/script05/tophvvsbottombylayer.pdf"),
+            to   = here("B_MultiTissues/dataOut/figures/final/Figure3_script05_tophvvsbottombylayer.pdf"),
+            overwrite = TRUE)   # replace the copy if it already exists
 }
 
 ################################################################################
