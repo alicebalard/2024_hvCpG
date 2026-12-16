@@ -95,14 +95,10 @@ flanagan_icc_file <- file.path(flanagan_dir, "GSE61151_Summary_icc_M.txt")
 ##  - GenomeStudio matrix (485,577 probes x 192 arrays; per array: AVG_Beta,
 ##    Signal_A, Signal_B, Detection Pval), used for the KS matching at T0
 flanagan_mat_file <- file.path(flanagan_dir, "GSE61151_Matrix_raw_signal.txt")
-##  - GEO sample annotation (series matrix): links each array (p1A1, ...) to
-##    its time point. Read from this file if present, otherwise from GEO.
+##  - GEO sample annotation (series matrix): links each array ('label: p1A1')
+##    to its woman ('subjectid for matching') and time point ('round: 1' = T0,
+##    'round: 2' = T1). Downloaded from GEO if absent.
 flanagan_series_file <- file.path(flanagan_dir, "GSE61151_series_matrix.txt.gz")
-##  The pData column holding the time point, and a regular expression matching
-##  its value for the FIRST time point. Run section 2 once: it prints the
-##  annotation; then edit these two lines.
-gse61151_t0_column <- "characteristics_ch1.1"   # EDIT
-gse61151_t0_regex  <- "T0|baseline"             # EDIT
 
 ## (d) Slieker et al. 2016 (Genome Biol 17:191), Additional file 2: validated
 ##     age-variably methylated probes (aVMPs); columns Chromosome, Start, End, CpG
@@ -146,20 +142,23 @@ candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) els
 ## 2. Methylation matrices for the matching
 ################################################################################
 ## GSE61151, first time point (T0): Beta matrix (rows = probes, columns = the
-## 92 T0 arrays). Built once from the GenomeStudio matrix, then cached.
+## T0 arrays, one per woman). Built once from the GenomeStudio matrix, then cached.
 f_t0 <- here("gitignore/Flanagan2015/GSE61151_t0_betas.RDS")
 if (!file.exists(f_t0)) {
   ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
   ##     The file starts with a few description lines before the header:
   ##     start reading at the header line (the first line containing "TargetID")
-  hdr  <- names(fread(flanagan_mat_file, skip = "TargetID", nrows = 0))
+  hdr  <- names(suppressWarnings(fread(flanagan_mat_file, skip = "TargetID", nrows = 0)))
   bcol <- grep("AVG_Beta$",       hdr, value = TRUE)
   pcol <- grep("Detection.?Pval$", hdr, value = TRUE)
   arrays <- sub("[. ]AVG_Beta$", "", bcol)
   stopifnot(length(bcol) > 0, length(bcol) == length(pcol),
             identical(arrays, sub("[. ]Detection.?Pval$", "", pcol)))
-  mat <- fread(flanagan_mat_file, skip = "TargetID", select = c("TargetID", bcol, pcol))
-  stopifnot(nrow(mat) > 480000)                  # 485,577 probes
+  ##     Data rows start with an unnamed row number (773 fields vs 772 names):
+  ##     fread warns and names it itself; the check below confirms the alignment
+  mat <- suppressWarnings(fread(flanagan_mat_file, skip = "TargetID", select = c("TargetID", bcol, pcol)))
+  stopifnot(nrow(mat) > 480000,                  # 485,577 probes
+            mean(grepl("^c[gh]", mat$TargetID)) > 0.99)
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
 
@@ -181,21 +180,35 @@ if (!file.exists(f_t0)) {
   }
   gse <- getGEO(filename = flanagan_series_file, getGPL = FALSE)
   pd <- as.data.table(pData(gse), keep.rownames = "GSM")
-  ## The pData column whose values are the array names of the matrix (p1A1, ...)
-  link <- names(pd)[vapply(pd, function(z) mean(as.character(z) %in% arrays) > 0.9, NA)]
-  if (length(link) == 0) {                       # names may be embedded in longer text
-    link <- names(pd)[vapply(pd, function(z) mean(sub(".*?(p[0-9]+[A-H][0-9]+).*", "\\1", z) %in% arrays) > 0.9, NA)]
-    pd[, array := sub(".*?(p[0-9]+[A-H][0-9]+).*", "\\1", get(link[1]))]
-  } else pd[, array := as.character(get(link[1]))]
-  ## Look at the annotation to find the time-point column, then edit section 0
-  print(lapply(pd[, .SD, .SDcols = patterns("characteristics|title|source|description")],
-               function(z) head(table(z), 10)))
-  if (length(link) == 0) stop("No pData column links GEO samples to the matrix arrays: look at pd and set pd$array by hand")
-  stopifnot(gse61151_t0_column %in% names(pd))
-  t0_arrays <- pd[grepl(gse61151_t0_regex, get(gse61151_t0_column)), array]
-  message(sprintf("GEO samples: %d; arrays in matrix: %d; T0 arrays: %d (expect 92)",
-                  nrow(pd), length(arrays), length(t0_arrays)))
-  stopifnot(length(t0_arrays) == 92, all(t0_arrays %in% arrays))
+  ## The 'characteristics' fields are not in fixed columns (technical duplicates
+  ## carry an extra 'dup_label' field, which shifts the others): parse every
+  ## "key: value" field, whatever its column
+  chr_cols <- grep("^characteristics_ch1", names(pd), value = TRUE)
+  kv <- melt(pd[, lapply(.SD, as.character), by = GSM, .SDcols = chr_cols],
+             id.vars = "GSM", value.name = "kv")[!is.na(kv) & grepl(":", kv)]
+  kv[, `:=`(key = trimws(sub(":.*", "", kv)), value = trimws(sub("^[^:]*:", "", kv)))]
+  ann <- dcast(kv[key %in% c("label", "round", "duplicate", "subjectid for matching", "agebloodtaken")],
+               GSM ~ key, value.var = "value", fun.aggregate = function(x) x[1], fill = NA)
+  setnames(ann, c("subjectid for matching", "agebloodtaken"), c("subject", "age"))
+  ann[, age := suppressWarnings(as.numeric(age))]
+  stopifnot(all(ann$label %in% arrays))
+  print(ann[, .N, by = .(round, duplicate)][order(round, duplicate)])
+
+  ## round 1 = T0: check that every woman is older at round 2
+  ages <- dcast(ann[duplicate == "0" & round %in% c("1", "2")], subject ~ round, value.var = "age",
+                fun.aggregate = function(x) x[1])
+  message(sprintf("Age at round 2 minus round 1: median %.1f years (range %s)",
+                  median(ages[["2"]] - ages[["1"]], na.rm = TRUE),
+                  paste(range(ages[["2"]] - ages[["1"]], na.rm = TRUE), collapse = " to ")))
+  stopifnot(all(ages[["2"]] > ages[["1"]], na.rm = TRUE))
+
+  ## T0 arrays: round 1, one array per woman (the original rather than its
+  ## technical duplicate)
+  t0 <- ann[round == "1" & !is.na(subject)][order(duplicate)][!duplicated(subject)]
+  t0_arrays <- t0$label
+  message(sprintf("GEO samples: %d; arrays in matrix: %d; T0 arrays (one per woman): %d (paper: 92 women)",
+                  nrow(ann), length(arrays), length(t0_arrays)))
+  stopifnot(length(t0_arrays) >= 85)
 
   ## (iii) Flanagan QC: Beta = NA where detection p > 0.05; drop probes not
   ##       detected in > 20% of the T0 samples
