@@ -64,7 +64,9 @@ if (!exists("functionsLoaded")) {
 
 variant <- "SNP_SDASMrm"
 set.seed(1234)
-ncores  <- 8           # cores for the KS matching
+ncores  <- 1           # cores for the KS matching. 1 is enough (~1 min for ~1,200 hvCpGs
+                       # x ~320,000 candidates) and avoids forked workers: on SGE, h_vmem
+                       # counts each fork's full virtual memory, which can kill the job
 K_cand  <- 50          # see section 3: number of smallest-D candidates re-tested with ks.test
 exclude_hv_from_candidates <- FALSE   ## ASSUMPTION (2)
 
@@ -130,7 +132,7 @@ hv_probes <- to_probe(top1pc)
 
 ## Array background (ASSUMPTION 3): 450K probes scored in our atlas
 allCpGs    <- readRDS(allCpGs_file)$chr_pos
-background <- to_probe(allCpGs); rm(allCpGs)
+background <- to_probe(allCpGs); rm(allCpGs); invisible(gc())   # free the 20M-row table
 stopifnot(all(hv_probes %in% background))
 ## Check of the probe -> hg38 mapping: if only ~half of the 450K probes are found
 ## among our scored CpGs, suspect a strand offset (probe C on - strand = pos + 1)
