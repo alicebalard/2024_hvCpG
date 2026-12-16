@@ -5,16 +5,9 @@
 ##
 ## What Maria did (copied from the paper; used as the spec for this script):
 ##
-##  hvCpG set (Table 1 + Results): hvCpGs "reported as technically reliable";
-##     187 technically unreliable probes were removed.
-##
-##  Probe reliability (Methods): a probe is technically UNRELIABLE if
-##     ICC <= 0.4  in Sugden et al. 2020 (450K vs EPIC, 365 blood samples), OR
-##     ICC <= 0.37 in Bose et al. 2014 (technical replicates, 265 ARIC samples).
-##
 ##  Distribution-matched controls (Methods): for each hvCpG, a two-sided
 ##     Kolmogorov-Smirnov test (ks.test) compares its methylation Beta values
-##     with those of EVERY technically reliable background CpG; the background
+##     with those of EVERY background CpG; the background
 ##     CpG with the GREATEST p-value is chosen, and it must have p > 0.1
 ##     (otherwise that hvCpG has no control and is dropped).
 ##     - Fig S6A ('t0 distribution-matched controls'): matching done in the
@@ -34,19 +27,18 @@
 ##     yrs). Error bars = bootstrapped 95% CI ("All bootstrapped 95% confidence
 ##     intervals were calculated over 1000 bootstrap samples").
 ##
-## EXTRA (not in Maria's figure, asked for "technical reps are okay"):
-##  Fig S6C: Bose et al. technical-replicate ICC (and Sugden 450K-vs-EPIC ICC)
-##     for the top 1% probes BEFORE the reliability filter, vs array background.
-##     NB: this must be done BEFORE filtering, otherwise it is circular (the
-##     filter itself uses these ICCs, and all controls are reliable by design).
+## Difference with Maria: no probe-reliability filter. She removed 450K probes
+##  with poor technical ICCs (Sugden et al. 2020; Bose et al. 2014); our hvCpGs
+##  come from WGBS with a coverage cutoff, so all top 1% CpGs on the 450K array
+##  are kept, and all background probes are candidate controls.
 ##
 ## Points where the paper is not explicit, and what this script does
 ## (marked "## ASSUMPTION" in the code):
 ##  (1) Controls are picked independently for each hvCpG, so one background
 ##      CpG can be the control of several hvCpGs (the paper describes a
 ##      per-hvCpG choice with no mention of removing used controls).
-##  (2) Candidate controls = technically reliable array-background CpGs; the
-##      paper's background includes hvCpGs. Flag `exclude_hv_from_candidates`
+##  (2) Candidate controls = all array-background CpGs; the paper's
+##      background includes hvCpGs. Flag `exclude_hv_from_candidates`
 ##      (default FALSE = literal reading).
 ##  (3) Our "array background" = 450K probes whose hg38 position is among the
 ##      CpGs scored in our atlas analysis (her definition: CpGs covered in >= 15
@@ -99,13 +91,7 @@ ref <- list(
                   probe_col = "probe", value_col = "ICC"),
   ## Slieker et al. 2016 (Genome Biol) supp. table: age-variably methylated probes
   slieker  = list(file = here("B_MultiTissues/dataIn/Slieker2016_aVMPs.csv"),
-                  probe_col = "probe"),
-  ## Sugden et al. 2020 (Patterns) supp. table: 450K vs EPIC ICC
-  sugden   = list(file = here("B_MultiTissues/dataIn/Sugden2020_ICC.csv"),
-                  probe_col = "probe", value_col = "ICC"),
-  ## Bose et al. 2014 (BMC Bioinformatics 15:312) supp. table: technical-replicate ICC
-  bose     = list(file = here("B_MultiTissues/dataIn/Bose2014_ICC.csv"),
-                  probe_col = "probe", value_col = "ICC"))
+                  probe_col = "probe"))
 
 ## (d) Methylation data used for the KS matching (matrix: rows = 450K probe IDs,
 ##     columns = samples, Beta values)
@@ -119,7 +105,7 @@ gse61151_t0_value  <- "time point: 1"           # EDIT: its value for the first 
 bloodCauc_file <- here("B_MultiTissues/dataIn/Blood_Cauc_betas.RDS")   # EDIT
 
 ################################################################################
-## 1. hvCpG set, array background, technical reliability
+## 1. hvCpG set and array background
 ################################################################################
 read_ref <- function(r) {
   x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file)) else fread(r$file)
@@ -131,8 +117,6 @@ read_ref <- function(r) {
 }
 flanagan <- read_ref(ref$flanagan)
 slieker  <- read_ref(ref$slieker)
-sugden   <- read_ref(ref$sugden)
-bose     <- read_ref(ref$bose)
 
 ## Our top 1% (hg38) -> 450K probe IDs
 top1pc <- fread(top1pc_file, header = FALSE)[[1]]
@@ -140,35 +124,23 @@ stopifnot(length(unique(top1pc)) == 202493)
 ## dico also holds EPIC-only probes: keep 450K probes only (all reference data are 450K)
 dico450 <- dico[dico$array %in% c("450k", "450k and EPIC"), ]
 to_probe <- function(chrpos) unique(na.omit(dico450$CpG[match(chrpos, dico450$chrpos_hg38)]))
-hv_all_probes <- to_probe(top1pc)
+hv_probes <- to_probe(top1pc)
 
 ## Array background (ASSUMPTION 3): 450K probes scored in our atlas
 allCpGs    <- readRDS(allCpGs_file)$chr_pos
 background <- to_probe(allCpGs); rm(allCpGs)
-stopifnot(all(hv_all_probes %in% background))
+stopifnot(all(hv_probes %in% background))
 ## Check of the probe -> hg38 mapping: if only ~half of the 450K probes are found
 ## among our scored CpGs, suspect a strand offset (probe C on - strand = pos + 1)
 message(sprintf("%.1f%% of 450K probes are among our scored CpGs",
                 100 * length(background) / length(unique(dico450$CpG))))
 
-## Technically unreliable = ICC <= 0.4 (Sugden) OR ICC <= 0.37 (Bose)
-unreliable <- union(sugden[value <= 0.4,  probe],
-                    bose  [value <= 0.37, probe])
-
-## Maria's hvCpG definition requires technical reliability -> same here
-hv_probes <- setdiff(hv_all_probes, unreliable)
-reliable_background <- setdiff(background, unreliable)
-
-cat(sprintf(paste0(
-  "Top 1%% hvCpGs: %s; on the 450K array: %s; technically unreliable removed: %s;\n",
-  "final hvCpG probes: %s. Array background: %s probes (%s technically reliable).\n"),
-  format(length(top1pc), big.mark = ","), format(length(hv_all_probes), big.mark = ","),
-  format(length(hv_all_probes) - length(hv_probes), big.mark = ","),
-  format(length(hv_probes), big.mark = ","), format(length(background), big.mark = ","),
-  format(length(reliable_background), big.mark = ",")))
+cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s probes.\n",
+            format(length(top1pc), big.mark = ","), format(length(hv_probes), big.mark = ","),
+            format(length(background), big.mark = ",")))
 
 ## Candidate controls for the KS matching
-candidates <- if (exclude_hv_from_candidates) setdiff(reliable_background, hv_all_probes) else reliable_background
+candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) else background
 
 ################################################################################
 ## 2. Methylation matrices for the matching
@@ -197,8 +169,7 @@ betas_bc <- readRDS(bloodCauc_file)
 
 ################################################################################
 ## 3. Distribution matching by Kolmogorov-Smirnov, exactly as in the paper:
-##    for each hvCpG, ks.test against every technically reliable background
-##    CpG, keep the one with the greatest p-value, require p > 0.1.
+##    for each hvCpG, ks.test against every background CpG, keep the one with the greatest p-value, require p > 0.1.
 ##
 ##  Implementation (same result, feasible run time):
 ##  - The KS p-value is a decreasing function of the KS statistic D for a
@@ -363,32 +334,7 @@ figS6 <- cowplot::plot_grid(pS6A, pS6B, nrow = 1, labels = c("A", "B"), align = 
 ggsave(file.path(outdir, "FigS6_temporalStability_top1pc.pdf"), figS6, width = 9, height = 5.5, bg = "white")
 
 ################################################################################
-## 6. EXTRA Figure — technical replicates (not in Maria's Fig S6)
-##    Top 1% probes BEFORE the reliability filter vs array background.
-##    Dashed lines = the thresholds used to call a probe unreliable.
-################################################################################
-tech_plot <- function(tab, thr, ylab) {
-  d <- rbind(data.table(set = "hvCpGs",           icc = tab[probe %in% hv_all_probes, value]),
-             data.table(set = "array background", icc = tab[probe %in% background,    value]))
-  d[, set := factor(set, levels = c("hvCpGs", "array background"))]
-  w <- wilcox.test(icc ~ set, data = d)
-  print(d[, .(n = .N, median_ICC = median(icc), pct_unreliable = 100 * mean(icc <= thr)), by = set]); print(w)
-  ggplot(d, aes(set, icc, fill = set)) +
-    geom_violin(colour = NA, scale = "width") +
-    geom_hline(yintercept = thr, linetype = 2) +
-    scale_fill_manual(values = set_cols) +
-    labs(x = NULL, y = ylab) +
-    theme_minimal(base_size = 12) +
-    theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
-}
-pT1 <- tech_plot(bose,   0.37, "ICC between technical replicates\n(Bose et al.)")
-pT2 <- tech_plot(sugden, 0.4,  "ICC between 450K and EPIC\n(Sugden et al.)")
-ggsave(file.path(outdir, "FigSX_technicalReliability_top1pc.pdf"),
-       cowplot::plot_grid(pT1, pT2, nrow = 1, labels = c("A", "B")),
-       width = 7, height = 5.5, bg = "white")
-
-################################################################################
-## 7. Numbers for the text (same sentences as Maria's Results)
+## 6. Numbers for the text (same sentences as Maria's Results)
 ################################################################################
 cat(sprintf(paste0(
   "\nThe temporal stability of hvCpGs was %s than that of controls (Wilcoxon paired ",
