@@ -150,13 +150,16 @@ candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) els
 f_t0 <- here("gitignore/Flanagan2015/GSE61151_t0_betas.RDS")
 if (!file.exists(f_t0)) {
   ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
-  hdr  <- names(fread(flanagan_mat_file, nrows = 0))
+  ##     The file starts with a few description lines before the header:
+  ##     start reading at the header line (the first line containing "TargetID")
+  hdr  <- names(fread(flanagan_mat_file, skip = "TargetID", nrows = 0))
   bcol <- grep("AVG_Beta$",       hdr, value = TRUE)
   pcol <- grep("Detection.?Pval$", hdr, value = TRUE)
   arrays <- sub("[. ]AVG_Beta$", "", bcol)
-  stopifnot(length(bcol) == length(pcol),
+  stopifnot(length(bcol) > 0, length(bcol) == length(pcol),
             identical(arrays, sub("[. ]Detection.?Pval$", "", pcol)))
-  mat <- fread(flanagan_mat_file, select = c("TargetID", bcol, pcol))
+  mat <- fread(flanagan_mat_file, skip = "TargetID", select = c("TargetID", bcol, pcol))
+  stopifnot(nrow(mat) > 480000)                  # 485,577 probes
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
 
