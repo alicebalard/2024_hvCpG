@@ -152,7 +152,11 @@ if (!file.exists(f_t0)) {
   ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
   ##     The file starts with a few description lines before the header:
   ##     start reading at the header line (the first line containing "TargetID")
-  hdr  <- names(suppressWarnings(fread(flanagan_mat_file, skip = "TargetID", nrows = 0)))
+  ## Hide only the known, harmless warning about the unnamed row-number column
+  ## (any other fread warning, e.g. a truncated file, is still shown)
+  fread_quiet <- function(...) withCallingHandlers(fread(...), warning = function(w)
+    if (grepl("column names but the data has", conditionMessage(w))) invokeRestart("muffleWarning"))
+  hdr  <- names(fread_quiet(flanagan_mat_file, skip = "TargetID", nrows = 0))
   bcol <- grep("AVG_Beta$",       hdr, value = TRUE)
   pcol <- grep("Detection.?Pval$", hdr, value = TRUE)
   arrays <- sub("[. ]AVG_Beta$", "", bcol)
@@ -160,9 +164,11 @@ if (!file.exists(f_t0)) {
             identical(arrays, sub("[. ]Detection.?Pval$", "", pcol)))
   ##     Data rows start with an unnamed row number (773 fields vs 772 names):
   ##     fread warns and names it itself; the check below confirms the alignment
-  mat <- suppressWarnings(fread(flanagan_mat_file, skip = "TargetID", select = c("TargetID", bcol, pcol)))
-  stopifnot(nrow(mat) > 480000,                  # 485,577 probes
-            mean(grepl("^c[gh]", mat$TargetID)) > 0.99)
+  mat <- fread_quiet(flanagan_mat_file, skip = "TargetID", select = c("TargetID", bcol, pcol))
+  if (nrow(mat) < 485577)
+    stop(sprintf("%s has %s probe rows instead of 485,577: the file is probably incomplete (copy it again)",
+                 flanagan_mat_file, format(nrow(mat), big.mark = ",")))
+  stopifnot(mean(grepl("^c[gh]", mat$TargetID)) > 0.99)
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
 
