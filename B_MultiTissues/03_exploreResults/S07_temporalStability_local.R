@@ -85,10 +85,13 @@ top1pc_file <- here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt")
 ##     Same table S05 uses to write the top 1% file.
 allCpGs_file <- here("gitignore/table3layers_coveredIn3dt.RDS")
 
+test <- read.table(here("gitignore/Flanagan2015/GSE61151_Summary_icc_M.txt"))
+head(test)
+
 ## (c) Per-probe published tables (probe IDs = 450K cg IDs).
 ref <- list(
   ## Flanagan et al. 2015 (Cancer Epidemiol Biomarkers Prev 24:221) supp. table: temporal ICC
-  flanagan = list(file = here("B_MultiTissues/dataIn/Flanagan2015_ICC.csv"),
+  flanagan = list(file = here("gitignore/Flanagan2015_ICC.csv"),
                   probe_col = "probe", value_col = "ICC"),
   ## Slieker et al. 2016 (Genome Biol) supp. table: age-variably methylated probes
   slieker  = list(file = here("B_MultiTissues/dataIn/Slieker2016_aVMPs.csv"),
