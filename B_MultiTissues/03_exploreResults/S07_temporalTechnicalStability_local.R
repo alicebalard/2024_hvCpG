@@ -85,12 +85,12 @@ source(here("B_MultiTissues/03_exploreResults/makeProbes2GenDictionary.R"))
 ## 0. INPUT FILES  ---- EDIT PATHS / COLUMN NAMES HERE ----
 ################################################################################
 ## (a) Our hvCpGs: the exact top 1% (202,493 hg38 positions, written in S05)
-top1pc_file <- here("gitignore/CpG2extractS05_top1pc.txt")
+top1pc_file <- here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt")
 
-## (b) All CpGs scored in our atlas analysis (hg38 positions, same format as
-##     dico$chrpos_hg38) -> defines our "array background". EDIT: point to the
-##     object you use in S04 for the full results table.
-allCpGs_file <- here("gitignore", paste0("allScoredCpGs_", variant, ".RDS"))
+## (b) All CpGs scored in our atlas analysis (20,249,285 hg38 positions, column
+##     chr_pos, same format as dico$chrpos_hg38) -> defines our "array background".
+##     Same table S05 uses to write the top 1% file.
+allCpGs_file <- here("gitignore/table3layers_coveredIn3dt.RDS")
 
 ## (c) Per-probe published tables (probe IDs = 450K cg IDs).
 ref <- list(
@@ -137,13 +137,19 @@ bose     <- read_ref(ref$bose)
 ## Our top 1% (hg38) -> 450K probe IDs
 top1pc <- fread(top1pc_file, header = FALSE)[[1]]
 stopifnot(length(unique(top1pc)) == 202493)
-to_probe <- function(chrpos) unique(na.omit(dico$CpG[match(chrpos, dico$chrpos_hg38)]))
+## dico also holds EPIC-only probes: keep 450K probes only (all reference data are 450K)
+dico450 <- dico[dico$array %in% c("450k", "450k and EPIC"), ]
+to_probe <- function(chrpos) unique(na.omit(dico450$CpG[match(chrpos, dico450$chrpos_hg38)]))
 hv_all_probes <- to_probe(top1pc)
 
 ## Array background (ASSUMPTION 3): 450K probes scored in our atlas
-allCpGs    <- readRDS(allCpGs_file)
-background <- to_probe(allCpGs)
+allCpGs    <- readRDS(allCpGs_file)$chr_pos
+background <- to_probe(allCpGs); rm(allCpGs)
 stopifnot(all(hv_all_probes %in% background))
+## Check of the probe -> hg38 mapping: if only ~half of the 450K probes are found
+## among our scored CpGs, suspect a strand offset (probe C on - strand = pos + 1)
+message(sprintf("%.1f%% of 450K probes are among our scored CpGs",
+                100 * length(background) / length(unique(dico450$CpG))))
 
 ## Technically unreliable = ICC <= 0.4 (Sugden) OR ICC <= 0.37 (Bose)
 unreliable <- union(sugden[value <= 0.4,  probe],
@@ -201,8 +207,10 @@ betas_bc <- readRDS(bloodCauc_file)
 ##  - Step 1 (C++): D for every hvCpG x background pair; keep the K_cand
 ##    smallest D per hvCpG.
 ##  - Step 2 (R): run the real ks.test (default settings, as Maria) on these
-##    K_cand candidates and take the one with the greatest p-value (first one
-##    on ties, like which.max). With no missing values (same n everywhere)
+##    K_cand candidates and take the one with the greatest p-value (on ties in
+##    p, the one with the smallest D, then the first in background order).
+##    Checked against brute-force ks.test on every candidate (simulated Betas,
+##    n = 92, with/without NAs and ties): same maximal p-value in every case. With no missing values (same n everywhere)
 ##    this is identical to testing all background CpGs; with a few NAs (n
 ##    differs slightly between probes) K_cand = 50 makes a miss very unlikely.
 ################################################################################
@@ -224,7 +232,8 @@ IntegerMatrix topK_minD(NumericVector qv, IntegerVector qs, IntegerVector ql,
         double v = std::min(x[i], y[j]);
         while (i < n1 && x[i] <= v) i++;
         while (j < n2 && y[j] <= v) j++;
-        double diff = std::fabs((double)i / n1 - (double)j / n2);
+        // exact integer numerator: identical D values compare equal (no float noise)
+        double diff = (double)std::llabs((long long)i * n2 - (long long)j * n1) / ((double)n1 * n2);
         if (diff > d) { d = diff; if (d >= bestD[K-1]) { stop = true; break; } }
       }
       if (stop || d >= bestD[K-1]) continue;          // strict: keeps the first on ties
@@ -318,7 +327,9 @@ pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
   annotate("segment", x = c(1, 2), xend = c(1, 2), y = 1.08, yend = 1.05) +
   annotate("text", x = 1.5, y = 1.12, label = starsA) +
   scale_fill_manual(values = set_cols) +
-  labs(x = NULL, y = "Intra-class correlation coefficient in WBCs\n(Flanagan et al.)") +
+  scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
+  scale_y_continuous(limits = c(-0.5, 1.15), breaks = seq(-0.5, 1, 0.5)) +
+  labs(x = NULL, y = "Intra-class correlation coefficient\nin WBCs (Flanagan et al.)") +
   theme_minimal(base_size = 12) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
 
@@ -343,6 +354,7 @@ pS6B <- ggplot(dB, aes(set, prop, fill = set)) +
   geom_col() +
   geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
   scale_fill_manual(values = set_cols) +
+  scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
   labs(x = NULL, y = "Proportion of CpGs overlapping\nage variably methylated probes\n(Slieker et al.)") +
   theme_minimal(base_size = 12) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
