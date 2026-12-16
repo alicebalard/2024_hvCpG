@@ -39,9 +39,9 @@
 ##  (1) Controls are picked independently for each hvCpG, so one background
 ##      CpG can be the control of several hvCpGs (the paper describes a
 ##      per-hvCpG choice with no mention of removing used controls).
-##  (2) Candidate controls = all array-background CpGs; the paper's
-##      background includes hvCpGs. Flag `exclude_hv_from_candidates`
-##      (default FALSE = literal reading).
+##  (2) Candidate controls = array-background CpGs that are NOT hvCpGs.
+##      (Keeping hvCpGs among the candidates matches each hvCpG to itself:
+##      KS p = 1, so every control would be its own hvCpG.)
 ##  (3) Our "array background" = 450K probes whose hg38 position is among the
 ##      CpGs scored in our atlas analysis (her definition: CpGs covered in >= 15
 ##      of her 30 datasets; this is the analogue for our data).
@@ -68,7 +68,6 @@ ncores  <- 1           # cores for the KS matching. 1 is enough (~1 min for ~1,2
                        # x ~320,000 candidates) and avoids forked workers: on SGE, h_vmem
                        # counts each fork's full virtual memory, which can kill the job
 K_cand  <- 50          # see section 3: number of smallest-D candidates re-tested with ks.test
-exclude_hv_from_candidates <- FALSE   ## ASSUMPTION (2)
 
 outdir <- here("B_MultiTissues/dataOut/figures/script07")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -145,8 +144,8 @@ cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s pro
             format(length(background), big.mark = ",")))
 # Top 1% hvCpGs: 202,493; on the 450K array: 1,244. Array background: 320,396 probes.
 
-## Candidate controls for the KS matching
-candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) else background
+## Candidate controls for the KS matching: background minus hvCpGs (ASSUMPTION 2)
+candidates <- setdiff(background, hv_probes)
 
 ################################################################################
 ## 2. Methylation matrices for the matching
@@ -302,7 +301,13 @@ flatten <- function(M) {
 
 ks_match <- function(betas, hv, cand, tag) {
   f_out <- file.path(here("gitignore"), paste0("S07_KSmatched_", tag, "_", variant, ".tsv"))
-  if (file.exists(f_out)) return(fread(f_out))
+  if (file.exists(f_out)) {
+    res <- fread(f_out)
+    ## A cache from the earlier version (hvCpGs among the candidates) holds
+    ## self-matches: ignore it and match again
+    if (!any(res$ctrl_probe %in% hv)) return(res)
+    message("[", tag, "] cached matches use hvCpGs as controls: matching again")
+  }
   
   hv   <- intersect(hv,   rownames(betas))       # hvCpGs covered in this dataset
   cand <- intersect(cand, rownames(betas))
@@ -325,6 +330,7 @@ ks_match <- function(betas, hv, cand, tag) {
   }, mc.cores = ncores))
   
   res <- res[ks_p > 0.1]                         # paper: require P > 0.1
+  stopifnot(!any(res$ctrl_probe %in% hv))        # controls are never hvCpGs
   message(sprintf("[%s] %d of %d hvCpGs matched (KS p > 0.1)", tag, nrow(res), sum(keepQ)))
   fwrite(res, f_out, sep = "\t")
   res
