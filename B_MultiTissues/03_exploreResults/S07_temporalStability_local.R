@@ -136,6 +136,7 @@ stopifnot(all(hv_probes %in% background))
 ## among our scored CpGs, suspect a strand offset (probe C on - strand = pos + 1)
 message(sprintf("%.1f%% of 450K probes are among our scored CpGs",
                 100 * length(background) / length(unique(dico450$CpG))))
+# 66.0% of 450K probes are among our scored CpGs
 
 cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s probes.\n",
             format(length(top1pc), big.mark = ","), format(length(hv_probes), big.mark = ","),
