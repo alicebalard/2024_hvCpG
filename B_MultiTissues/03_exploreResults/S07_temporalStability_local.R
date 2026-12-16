@@ -12,8 +12,9 @@
 ##     (otherwise that hvCpG has no control and is dropped).
 ##     - Fig S6A ('t0 distribution-matched controls'): matching done in the
 ##       Flanagan et al. data at the FIRST time point (GEO GSE61151).
-##     - Fig S6B ('distribution-matched controls'): matching done in the
-##       'Blood_Cauc' dataset (Maria's processed dataset).
+##     - Fig S6B ('distribution-matched controls'): Maria matched in her
+##       'Blood_Cauc' dataset. HERE WE REUSE THE GSE61151 t0 CONTROLS for
+##       Fig S6B (also adult blood, 92 individuals): one matching for both panels.
 ##
 ##  Fig S6A: violins of the per-probe temporal ICC (Flanagan et al. 2015; WBC
 ##     samples ~6 years apart, 92 women) for hvCpGs, t0 distribution-matched
@@ -100,9 +101,6 @@ ref <- list(
 ##    look at the printed table, then edit these two lines)
 gse61151_t0_column <- "characteristics_ch1.1"   # EDIT: pData column holding the time point
 gse61151_t0_value  <- "time point: 1"           # EDIT: its value for the first sample
-##  - Maria's processed 'Blood_Cauc' Beta matrix (ask Maria for the exact object
-##    she matched on)
-bloodCauc_file <- here("B_MultiTissues/dataIn/Blood_Cauc_betas.RDS")   # EDIT
 
 ################################################################################
 ## 1. hvCpG set and array background
@@ -145,7 +143,7 @@ candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) els
 ################################################################################
 ## 2. Methylation matrices for the matching
 ################################################################################
-## 2a. GSE61151, first time point (t0)
+## GSE61151, first time point (t0)
 f_t0 <- here("gitignore/GSE61151_t0_betas.RDS")
 if (!file.exists(f_t0)) {
   library(GEOquery)
@@ -163,9 +161,6 @@ if (!file.exists(f_t0)) {
   saveRDS(betas[, t0_samples], f_t0)
 }
 betas_t0 <- readRDS(f_t0)
-
-## 2b. Blood_Cauc (Maria's dataset)
-betas_bc <- readRDS(bloodCauc_file)
 
 ################################################################################
 ## 3. Distribution matching by Kolmogorov-Smirnov, exactly as in the paper:
@@ -255,8 +250,7 @@ ks_match <- function(betas, hv, cand, tag) {
   res
 }
 
-matched_t0 <- ks_match(betas_t0, hv_probes, candidates, "GSE61151t0")   # for Fig S6A
-matched_bc <- ks_match(betas_bc, hv_probes, candidates, "BloodCauc")    # for Fig S6B
+matched_t0 <- ks_match(betas_t0, hv_probes, candidates, "GSE61151t0")   # for Fig S6A and S6B
 
 ## Sanity plot (as Maria's Fig S3): Beta distributions of hvCpGs vs their controls
 pS3 <- rbind(
@@ -273,7 +267,6 @@ ggsave(file.path(outdir, "check_KSmatching_GSE61151t0.pdf"), pS3, width = 5, hei
 ################################################################################
 set_cols <- c("hvCpGs" = "orange",
               "t0_distribution-matched controls" = "grey75",
-              "distribution-matched controls" = "grey75",
               "array background" = "grey35")
 
 ## hvCpGs with a t0 control and an ICC for both (paired design)
@@ -307,10 +300,11 @@ pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
 ################################################################################
 ## 5. Figure S6B — overlap with age-variably methylated probes (Slieker et al.)
 ################################################################################
-bc_background <- intersect(background, rownames(betas_bc))   # array background covered in Blood_Cauc
-setsB <- list("hvCpGs"                        = matched_bc$hv_probe,
-              "distribution-matched controls" = matched_bc$ctrl_probe,   # kept as pairs (may repeat, ASSUMPTION 1)
-              "array background"              = bc_background)
+## Same hvCpG-control pairs as Fig S6A (matched in GSE61151 t0)
+t0_background <- intersect(background, rownames(betas_t0))   # array background covered in GSE61151
+setsB <- list("hvCpGs"                           = matched_t0$hv_probe,
+              "t0_distribution-matched controls" = matched_t0$ctrl_probe,   # kept as pairs (may repeat, ASSUMPTION 1)
+              "array background"                 = t0_background)
 
 dB <- rbindlist(lapply(names(setsB), function(s) {
   hit <- setsB[[s]] %in% slieker$probe
@@ -341,13 +335,13 @@ cat(sprintf(paste0(
   "signed-rank test P = %.1e), with %.0f%% of hvCpGs considered temporally stable versus ",
   "%.0f%% of controls (n = %d pairs; array background: %.0f%%).\n",
   "%.1f%% of hvCpGs overlapped CpGs that show increased methylation variability with age, ",
-  "compared to %.1f%% of blood distribution-matched controls (n = %d pairs) and %.1f%% of the array background.\n"),
+  "compared to %.1f%% of t0 distribution-matched controls (n = %d pairs) and %.1f%% of the array background.\n"),
   ifelse(median(pairsA$icc_hv) > median(pairsA$icc_ctrl), "significantly greater", "lower"),
   wA$p.value, summA[set == "hvCpGs", pct_stable],
   summA[set == "t0_distribution-matched controls", pct_stable], nrow(pairsA),
   summA[set == "array background", pct_stable],
-  100 * dB[set == "hvCpGs", prop], 100 * dB[set == "distribution-matched controls", prop],
-  nrow(matched_bc), 100 * dB[set == "array background", prop]))
+  100 * dB[set == "hvCpGs", prop], 100 * dB[set == "t0_distribution-matched controls", prop],
+  nrow(matched_t0), 100 * dB[set == "array background", prop]))
 
 ## Legend (fill in n from the console):
 # Figure SX. Methylation at hvCpGs is stable with age. A) The distribution of temporal
@@ -355,7 +349,7 @@ cat(sprintf(paste0(
 # values at the first time-point (t0) covered in the Flanagan et al. (2015) dataset (see
 # Methods). The horizontal line at ICC = 0.5 indicates the threshold specified by Flanagan
 # et al. (2015) above which probes are considered to be temporally stable. *** indicates
-# Wilcoxon paired signed-rank test p-value < 0.001. B) The proportion of N top 1% hvCpGs and
-# corresponding 'distribution-matched controls' covered in the 'Blood_Cauc' dataset that
+# Wilcoxon paired signed-rank test p-value < 0.001. B) The proportion of the N top 1% hvCpGs and
+# the same t0 distribution-matched controls as in A (Flanagan et al. dataset) that
 # overlap probes showing increased variability with age in whole blood in a study of
 # 18-to-88-year olds by Slieker et al. (2016). Error bars: bootstrapped 95% CI (1000 samples).
