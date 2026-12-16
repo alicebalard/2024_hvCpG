@@ -123,7 +123,9 @@ message(sprintf("Flanagan ICC: %s probes; Slieker aVMPs: %s probes",
 ## Our top 1% (hg38) -> 450K probe IDs
 top1pc <- fread(top1pc_file, header = FALSE)[[1]]
 stopifnot(length(unique(top1pc)) == 202493)
+
 ## dico also holds EPIC-only probes: keep 450K probes only (all reference data are 450K)
+
 dico450 <- dico[dico$array %in% c("450k", "450k and EPIC"), ]
 to_probe <- function(chrpos) unique(na.omit(dico450$CpG[match(chrpos, dico450$chrpos_hg38)]))
 hv_probes <- to_probe(top1pc)
@@ -152,6 +154,7 @@ candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) els
 ## GSE61151, first time point (T0): Beta matrix (rows = probes, columns = the
 ## T0 arrays, one per woman). Built once from the GenomeStudio matrix, then cached.
 f_t0 <- here("gitignore/Flanagan2015/GSE61151_t0_betas.RDS")
+
 if (!file.exists(f_t0)) {
   ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
   ##     The file starts with a few description lines before the header:
@@ -169,7 +172,6 @@ if (!file.exists(f_t0)) {
             mean(grepl("^c[gh]", mat$TargetID)) > 0.99)
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
-
   ## (ii) Which arrays are T0? From the GEO sample annotation
   library(GEOquery)
   ##     Downloaded once into gitignore/Flanagan2015/ (R's default 60 s download
@@ -201,7 +203,6 @@ if (!file.exists(f_t0)) {
   ann[, age := suppressWarnings(as.numeric(age))]
   stopifnot(all(ann$label %in% arrays))
   print(ann[, .N, by = .(round, duplicate)][order(round, duplicate)])
-
   ## round 1 = T0: check that every woman is older at round 2
   ages <- dcast(ann[duplicate == "0" & round %in% c("1", "2")], subject ~ round, value.var = "age",
                 fun.aggregate = function(x) x[1])
@@ -209,7 +210,6 @@ if (!file.exists(f_t0)) {
                   median(ages[["2"]] - ages[["1"]], na.rm = TRUE),
                   paste(range(ages[["2"]] - ages[["1"]], na.rm = TRUE), collapse = " to ")))
   stopifnot(all(ages[["2"]] > ages[["1"]], na.rm = TRUE))
-
   ## T0 arrays: round 1, one array per woman (the original rather than its
   ## technical duplicate)
   t0 <- ann[round == "1" & !is.na(subject)][order(duplicate)][!duplicated(subject)]
@@ -217,7 +217,6 @@ if (!file.exists(f_t0)) {
   message(sprintf("GEO samples: %d; arrays in matrix: %d; T0 arrays (one per woman): %d (paper: 92 women)",
                   nrow(ann), length(arrays), length(t0_arrays)))
   stopifnot(length(t0_arrays) >= 85)
-
   ## (iii) Flanagan QC: Beta = NA where detection p > 0.05; drop probes not
   ##       detected in > 20% of the T0 samples
   betas <- betas[, t0_arrays]; detp <- detp[, t0_arrays]
