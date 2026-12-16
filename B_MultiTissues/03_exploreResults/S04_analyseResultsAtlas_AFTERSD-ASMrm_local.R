@@ -420,6 +420,32 @@ table3layers_coveredIn3dt[, pos2 := pos + cum_offset]
 table3layers_coveredIn3dt$percentile_logBF_per_ds_allLayers <- ecdf(
   table3layers_coveredIn3dt$logBF_per_ds_allLayers)(table3layers_coveredIn3dt$logBF_per_ds_allLayers)*100
 
+############################################################################
+## Overlap of our top 1% / top 10% hvCpGs on the 450K and EPIC arrays with ##
+## Derakhshan et al. 2022 hvCpGs                                           ##
+############################################################################
+## All 4,143 hvCpGs of their Supplementary Table 5 (NB: DerakhshanhvCpGs_hg38
+## above holds only the 3,644 hvCpGs that have an mQTL-matched control)
+Derakhshan4143_hg38 <- na.omit(dico$chrpos_hg38[match(read.csv(here(
+  "B_MultiTissues/01_dataPrep/prepDatasetsMaria_LSHTMserver/Derakhshan2022_ST5_hvCpG.txt"))$CpG, dico$CpG)])
+arrayCpGs <- list("450K" = dico$chrpos_hg38[dico$array %in% c("450k", "450k and EPIC")],
+                  "EPIC" = dico$chrpos_hg38[dico$array %in% c("EPIC", "450k and EPIC")])
+
+overlapDerakhshan <- rbindlist(lapply(names(arrayCpGs), function(arr) {
+  onArray <- table3layers_coveredIn3dt[chr_pos %in% arrayCpGs[[arr]]]   # our scored CpGs on this array
+  hvD     <- intersect(Derakhshan4143_hg38, onArray$chr_pos)            # their hvCpGs that we scored
+  rbindlist(lapply(c(top1pc = 99, top10pc = 90), function(thr) {
+    top <- onArray[percentile_logBF_per_ds_allLayers >= thr, chr_pos]   # same definition as S05
+    ov  <- length(intersect(top, hvD))
+    data.table(array = arr, n_scored_on_array = nrow(onArray), n_our_top = length(top),
+               n_Derakhshan_scored = length(hvD), n_overlap = ov,
+               pct_of_our_top = round(100 * ov / length(top), 1),
+               pct_of_Derakhshan = round(100 * ov / length(hvD), 1),
+               fold_vs_random = round(ov / (length(top) * length(hvD) / nrow(onArray)), 1))
+  }), idcol = "top")
+}))
+print(overlapDerakhshan)
+
 #########################################
 ## Save main object for other scripts: ##
 #########################################
