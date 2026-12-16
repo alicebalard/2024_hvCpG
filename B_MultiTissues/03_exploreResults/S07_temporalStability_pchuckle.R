@@ -76,7 +76,7 @@ source(here("B_MultiTissues/03_exploreResults/makeProbes2GenDictionary.R"))
 #####################################################################
 
 ################################################################################
-## 0. INPUT FILES  ---- EDIT PATHS / COLUMN NAMES HERE ----
+## 0. INPUT FILES 
 ################################################################################
 ## (a) Our hvCpGs: the exact top 1% (202,493 hg38 positions, written in S05)
 top1pc_file <- here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt")
@@ -88,16 +88,20 @@ allCpGs_file <- here("gitignore/table3layers_coveredIn3dt.RDS")
 
 ## (c) Flanagan et al. 2015 (Cancer Epidemiol Biomarkers Prev 24:221), GEO GSE61151
 ##     (92 women, white blood cells at baseline T0 and ~6 years later T1)
+
 flanagan_dir <- here("gitignore/Flanagan2015")
 ##  - per-probe temporal ICC (computed by the authors on M values after
 ##    peak-based correction + ComBat); columns ID_REF, ICC, lbound, ubound, p.value
+
 flanagan_icc_file <- file.path(flanagan_dir, "GSE61151_Summary_icc_M.txt")
 ##  - GenomeStudio matrix (485,577 probes x 192 arrays; per array: AVG_Beta,
 ##    Signal_A, Signal_B, Detection Pval), used for the KS matching at T0
+
 flanagan_mat_file <- file.path(flanagan_dir, "GSE61151_Matrix_raw_signal.txt")
 ##  - GEO sample annotation (series matrix): links each array ('label: p1A1')
 ##    to its woman ('subjectid for matching') and time point ('round: 1' = T0,
 ##    'round: 2' = T1). Downloaded from GEO if absent.
+
 flanagan_series_file <- file.path(flanagan_dir, "GSE61151_series_matrix.txt.gz")
 
 ## (d) Slieker et al. 2016 (Genome Biol 17:191), Additional file 2: validated
