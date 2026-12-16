@@ -165,8 +165,21 @@ if (!file.exists(f_t0)) {
 
   ## (ii) Which arrays are T0? From the GEO sample annotation
   library(GEOquery)
-  gse <- if (file.exists(flanagan_series_file)) getGEO(filename = flanagan_series_file, getGPL = FALSE) else
-    getGEO("GSE61151", GSEMatrix = TRUE, getGPL = FALSE)[[1]]
+  ##     Downloaded once into gitignore/Flanagan2015/ (R's default 60 s download
+  ##     timeout is often too short for GEO, hence timeout = 600)
+  series_url <- "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE61nnn/GSE61151/matrix/GSE61151_series_matrix.txt.gz"
+  if (!file.exists(flanagan_series_file)) {
+    old <- options(timeout = max(600, getOption("timeout")))
+    ok <- tryCatch(download.file(series_url, flanagan_series_file, mode = "wb") == 0,
+                   error = function(e) FALSE, warning = function(w) FALSE)
+    options(old)
+    if (!ok) {
+      unlink(flanagan_series_file)               # no partial file left behind
+      stop("Could not download the GEO sample annotation. Download it by hand from\n  ",
+           series_url, "\nand save it as\n  ", flanagan_series_file)
+    }
+  }
+  gse <- getGEO(filename = flanagan_series_file, getGPL = FALSE)
   pd <- as.data.table(pData(gse), keep.rownames = "GSM")
   ## The pData column whose values are the array names of the matrix (p1A1, ...)
   link <- names(pd)[vapply(pd, function(z) mean(as.character(z) %in% arrays) > 0.9, NA)]
