@@ -8,6 +8,7 @@
 ## makeZ_inner
 ## makeCompPlot
 ## makeGRfromMyCpGPos
+### save_gt_table: Save any table as a styled gt PDF
 ## GO functions:
 ### CpG_GO_pipeline_lengthControlled
 ### cpg_cluster_count_per_gene
@@ -30,7 +31,6 @@
 # plot_percpg_interlayer_corr
 # plot_region
 # make_region_ld_plots
-
 
 makeVennArrayReduced <- function(df_circles, v, counts, fmt_fn){
   size = 4
@@ -1372,6 +1372,31 @@ make_region_ld_plots <- function(region_gr, meth, label, feature_ticks = NULL,
     meso = make_ld(mdw[germ_layer == "Meso", ..cols], "Mesoderm", layer_min),
     ecto = make_ld(mdw[germ_layer == "Ecto", ..cols], "Ectoderm", layer_min)
   )
+}
+
+## ---- Save any table as a styled gt PDF ----
+##   df          : data.frame / data.table
+##   file        : output path (.pdf, .png or .html)
+##   labels      : optional named list, column name -> displayed header
+##   sci_cols    : columns to show in scientific notation (e.g. p-values)
+##   int_cols    : columns to show as integers with thousands separators
+##   title       : optional table title
+##   group_col   : optional column used to split rows into groups (e.g. ontology)
+save_gt_table <- function(df, file, labels = NULL, sci_cols = NULL, int_cols = NULL,
+                          title = NULL, group_col = NULL) {
+  # library(gt) must be loaded
+  tab <- gt(as.data.frame(df), groupname_col = group_col)
+  if (length(int_cols)) tab <- fmt_number(tab, columns = all_of(int_cols), decimals = 0)
+  if (length(sci_cols)) tab <- fmt_scientific(tab, columns = all_of(sci_cols), decimals = 2)
+  if (!is.null(labels)) tab <- cols_label(tab, .list = labels)
+  if (!is.null(title))  tab <- tab_header(tab, title = title)
+  tab <- tab %>%
+    tab_style(style = cell_fill(color = "lightblue"),
+              locations = cells_column_labels()) %>%
+    tab_options(table.font.size = 13,
+                data_row.padding = px(3))
+  gtsave(tab, filename = file)
+  invisible(tab)
 }
 
 functionsLoaded = TRUE

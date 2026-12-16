@@ -503,7 +503,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithResult
     table3layers_coveredIn3dt[!chr %in% c("M", "Y"),], plotDerakhshan = TRUE, centro = centro) +
     ggtitle("Hypervariability score along the genome") +
     ylab("Hypervariability score")
-  
+  om
   compPlotArrayAtlas <- makeCompPlot(
     X = resArray,
     Y = file.path(prep_dir, "fullres_0_8p0_0_65p1_atlas_general.rds"),
@@ -1794,8 +1794,36 @@ setorder(go_cpg, ontology, p.adjust)
 go_cpg[, `:=`(pvalue = signif(pvalue, 3), p.adjust = signif(p.adjust, 3))]
 go_cpg
 
+## ---- GO table (CpG-density corrected) ----
 fwrite(go_cpg, here("B_MultiTissues/dataOut/figures/script04/GO_top1pc_CpGdensityCorrected.csv"))
-# 
+
+go_cpg$ontology[go_cpg$ontology %in% "CC"] <- "Cellular component"
+go_cpg$ontology[go_cpg$ontology %in% "BP"] <- "Biological process"
+
+## Format pretty
+save_gt_table(
+  go_cpg,
+  file      = here("B_MultiTissues/dataOut/figures/script04/GO_top1pc_CpGdensityCorrected.pdf"),
+  group_col = "ontology",                      # BP / CC / MF as row groups
+  sci_cols  = c("pvalue", "p.adjust"),
+  int_cols  = "Count",
+  labels    = list(ID = "GO ID", Description = "GO term",
+                   GeneRatio = "Gene ratio", BgRatio = "Background ratio",
+                   Count = "N genes", pvalue = "P-value", p.adjust = "Adjusted P (BH)"))
+
+#######ontology######################################
+## Save in final folder as table S2 ##
+save_gt_table(
+  go_cpg,
+  file      = here("B_MultiTissues/dataOut/figures/final/supp/TableS2_script04_GO_top1pc_CpGdensityCorrected.pdf"),
+  group_col = "ontology",                      # BP / CC / MF as row groups
+  sci_cols  = c("pvalue", "p.adjust"),
+  int_cols  = "Count",
+  labels    = list(ID = "GO ID", Description = "GO term",
+                   GeneRatio = "Gene ratio", BgRatio = "Background ratio",
+                   Count = "N genes", pvalue = "P-value", p.adjust = "Adjusted P (BH)"))
+
+## If needed, GO plot (this one is too simple, table is sufficient)
 # 
 # if(!file.exists(here::here(paste0("B_MultiTissues/dataOut/figures/script04/GOplottop1pc.pdf")))){
 #   GO_top99q_CpGs <- getGOtop(top = top99q_CpGs)
@@ -1932,6 +1960,14 @@ GO_top99q_CpGs$res_cpg_noPCDH$BP@result %>%
 
 if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithpreviousMEs.png"))){
   
+  ## Display label for Maria's mQTL controls (stats still use "mQTLcontrols")
+  lab_ctrl <- "DerakhshanhvCpGs\nmQTLcontrols"
+  relab <- function(x) {  # rename the level in a factor/character
+    x <- factor(x)
+    levels(x)[levels(x) == "mQTLcontrols"] <- lab_ctrl
+    x
+  }
+  
   ## Use the GR object with analyses in the 3 layers
   
   # Fix chromosome names in geomMeanGR (1 -> chr1)
@@ -1953,6 +1989,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
   group_cols <- c(
     "background"         = "#999999",
     "mQTLcontrols"       = "#000000",
+    "DerakhshanhvCpGs\nmQTLcontrols" = "#000000",
     "HarrisSIV"          = RColorBrewer::brewer.pal(8, "Set2")[1],
     "KesslerSIV"         = RColorBrewer::brewer.pal(8, "Set2")[2],
     "DerakhshanhvCpGs"   = RColorBrewer::brewer.pal(8, "Set2")[3],
@@ -1994,8 +2031,9 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
            upper = estimate + 1.96 * SE)
   
   # after fit/emmeans/contrasts are computed on the original MEsetdt,
-  # reorder ME by mean score FOR THE PLOT
+  # reorder ME by mean score FOR THE PLOT + relab Derakhshan controls
   MEsetdt_plot <- copy(MEsetdt)
+  MEsetdt_plot[, ME := relab(ME)]
   MEsetdt_plot[, ME := forcats::fct_reorder(ME, logBF_per_ds, .fun = median, na.rm = TRUE)]
   
   # recompute N labels on the reordered data (levels now in mean order)
@@ -2024,14 +2062,15 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
     geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
     scale_colour_manual(values = group_cols, name = "CpG set") +
     coord_flip() +
-    labs(y = "Difference in hypervariability score vs mQTLcontrols", x = "") +
+    labs(y = "Difference in hypervariability score vs\nDerakhshanhvCpGs mQTLcontrols", x = "") +
     theme_minimal() +
     theme(legend.position = "none")
   
   ## pdecay - legend inside the plot, bottom-left corner
-  pdecay <- plot_decay_curve(MEsetdt) +
-    scale_colour_manual(values = group_cols, name = "CpG set")
-  
+  pdecay <- plot_decay_curve(MEsetdt) +                       # original data, untouched
+    scale_colour_manual(values = group_cols, name = "CpG set",
+                        labels = function(x) ifelse(x == "mQTLcontrols", lab_ctrl, x))
+
   # ── Save key objects for S07 ──────────────────────────────────────────────────
   saveRDS(MEsetdt, here(paste0("gitignore/MEsetdt_", variant, ".rds")))
   
@@ -2106,6 +2145,7 @@ if (!file.exists(here("B_MultiTissues/dataOut/figures/script04/CompareWithprevio
   ## rename
   renameTop <- function(x){
     levels(x)[levels(x)=="top99q"] <- "top 1% hv"
+    levels(x)[levels(x)=="mQTLcontrols"] <- lab_ctrl
     x <- droplevels(x)
   }
   
@@ -2261,72 +2301,33 @@ summary_df$set[summary_df$set %in% "Gunasekara corSIV"] <- "Gunasekara CoRSIV"
 baseline <- length(top_gr) / (length(top_gr) + length(rest_gr))   # ~0.01
 summary_df[, fold := (pc_top99q / 100) / baseline]
 
-## Format pretty
-tab <- summary_df %>%
-  mutate(
-    across(starts_with("pc_"), ~ scales::percent(.x / 100, accuracy = 0.1)),
-    fold = scales::number(fold, accuracy = 0.1, suffix = "×")
-  ) %>%
-  gt() %>%
-  fmt_number(columns = starts_with("n_"), decimals = 0) %>%
-  cols_label(
-    set           = "Previously published CpG set",
-    n_cpg_covered = "Covered CpGs in set",
-    n_top99q      = "N in top 1% hvCpGs",
-    pc_top99q     = "%",
-    n_rest        = "N in rest (non-top 1% hvCpGs)",
-    pc_rest       = "%",
-    fold          = "Fold enrichment"
-  ) %>%
-  tab_style(
-    style = cell_fill(color = "lightblue"),
-    locations = cells_column_labels()
-  ) %>%
-  tab_options(
-    table.font.size = 13,
-    data_row.padding = px(3)
-  )
-## Screenshot saved in figures/topCpGsEnrichME_table.png
-library(dplyr)
-library(gt)
+## Save table
+fwrite(summary_df, here("B_MultiTissues/dataOut/figures/script04/topCpGsEnrichME_table.csv"))
 
-tab <- summary_df %>%
-  mutate(
-    across(
-      starts_with("pc_"),
-      ~ scales::percent(.x / 100, accuracy = 0.1)
-    ),
-    fold = scales::number(
-      fold,
-      accuracy = 0.1,
-      suffix = "×"
-    )
-  ) %>%
-  gt() %>%
-  fmt_number(
-    columns = starts_with("n_"),
-    decimals = 0
-  ) %>%
-  cols_label(
-    set = "Previously published CpG set",
-    n_cpg_covered = "Covered CpGs in set",
-    n_top99q = "N in top 1% hvCpGs",
-    pc_top99q = "%",
-    n_rest = "N in rest (non-top 1% hvCpGs)",
-    pc_rest = "%",
-    fold = "Fold enrichment"
-  ) %>%
-  tab_style(
-    style = cell_fill(color = "lightblue"),
-    locations = cells_column_labels()
-  ) %>%
-  tab_options(
-    table.font.size = 13,
-    data_row.padding = px(3)
-  )
+## Format pretty & save
+save_gt_table(
+  summary_df %>%
+    mutate(across(starts_with("pc_"), ~ scales::percent(.x / 100, accuracy = 0.1)),
+           fold = scales::number(fold, accuracy = 0.1, suffix = "×")),
+  file     = here("B_MultiTissues/dataOut/figures/script04/topCpGsEnrichME_table.pdf"),
+  int_cols = c("n_cpg_covered", "n_top99q", "n_rest"),
+  labels   = list(set = "Previously published CpG set", n_cpg_covered = "Covered CpGs in set",
+                  n_top99q = "N in top 1% hvCpGs", pc_top99q = "%",
+                  n_rest = "N in rest (non-top 1% hvCpGs)", pc_rest = "%",
+                   fold = "Fold enrichment"))
 
-gtsave(tab,
-       filename = here("B_MultiTissues/dataOut/figures/script04/topCpGsEnrichME_table.pdf"))
+######################################
+## Save in final folder as table S1 ##
+save_gt_table(
+  summary_df %>%
+    mutate(across(starts_with("pc_"), ~ scales::percent(.x / 100, accuracy = 0.1)),
+           fold = scales::number(fold, accuracy = 0.1, suffix = "×")),
+  file     = here("B_MultiTissues/dataOut/figures/final/supp/TableS1_script04_topCpGsEnrichME_table.pdf"),
+  int_cols = c("n_cpg_covered", "n_top99q", "n_rest"),
+  labels   = list(set = "Previously published CpG set", n_cpg_covered = "Covered CpGs in set",
+                  n_top99q = "N in top 1% hvCpGs", pc_top99q = "%",
+                  n_rest = "N in rest (non-top 1% hvCpGs)", pc_rest = "%",
+                  fold = "Fold enrichment"))
 
 #############################################################################
 ## Are Kessler Season of Conception CpGs enriched in hyper variable sites? ##
