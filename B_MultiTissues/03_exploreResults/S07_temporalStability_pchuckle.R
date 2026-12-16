@@ -288,7 +288,7 @@ IntegerMatrix topK_minD(NumericVector qv, IntegerVector qs, IntegerVector ql,
     for (int k = 0; k < K; k++) if (bestI[k] >= 0) out(q, k) = bestI[k] + 1;
   }
   return out;
-}')
+}', plugins = "cpp11")   # C++11 is enough: compiles with old system g++ (pchuckle has no -std=gnu++14)
 
 ## Flatten a Beta matrix into sorted, NA-free vectors (one per probe)
 flatten <- function(M) {
