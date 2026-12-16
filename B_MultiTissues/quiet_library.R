@@ -15,7 +15,7 @@ cran_packages <- c(
   "parallel", "rhdf5",
   # Graphics
   "ggplot2", "ggrastr", "ggrepel", "ggExtra", "ggVennDiagram", "patchwork",
-  "scales", "viridis", "cowplot", "gridGraphics", "grid", "Cairo", "paletteer",
+  "scales", "viridis", "cowplot", "gridGraphics", "grid", ## "Cairo", "paletteer", do manually, annoying on the server
   "UpSetR", "ggridges",
   # Stats
   "boot", "emmeans",

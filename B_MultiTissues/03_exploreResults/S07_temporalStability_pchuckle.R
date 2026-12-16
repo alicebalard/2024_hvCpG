@@ -439,3 +439,34 @@ cat(sprintf(paste0(
 # the same t0 distribution-matched controls as in A (Flanagan et al. dataset) that
 # overlap probes showing increased variability with age in whole blood in a study of
 # 18-to-88-year olds by Slieker et al. (2016). Error bars: bootstrapped 95% CI (1000 samples).
+
+
+## Flanagan ICC: 484,949 probes; Slieker aVMPs: 6,366 probes
+## 66.0% of 450K probes are among our scored CpGs
+## Top 1% hvCpGs: 202,493; on the 450K array: 1,244. Array background: 320,396 probes.
+## [GSE61151t0] cached matches use hvCpGs as controls: matching again
+## [GSE61151t0] matching 1224 hvCpGs against 319067 candidate controls (1 cores)
+## [GSE61151t0] 1173 of 1224 hvCpGs matched (KS p > 0.1)
+## Warning message:
+## Removed 1133 rows containing non-finite outside the scale range
+## (`stat_density()`). 
+##                                 set      n median_ICC pct_stable
+##                              <fctr>  <int>      <num>      <num>
+## 1:                           hvCpGs   1169  0.8501467   81.18050
+## 2: t0_distribution-matched controls   1169  0.7704745   67.06587
+## 3:                 array background 320282  0.1171031   13.44909
+## 
+##         Wilcoxon signed rank test with continuity correction
+## 
+## data:  pairsA$icc_hv and pairsA$icc_ctrl
+## V = 498577, p-value < 2.2e-16
+## alternative hypothesis: true location shift is not equal to 0
+## 
+##                                 set      n       prop          lo         hi
+##                              <fctr>  <int>      <num>       <num>      <num>
+## 1:                           hvCpGs   1173 0.01193521 0.005967604 0.01875533
+## 2: t0_distribution-matched controls   1173 0.02557545 0.017050298 0.03580563
+## 3:                 array background 320291 0.01375624 0.013362770 0.01414347
+## 
+## The temporal stability of hvCpGs was significantly greater than that of controls (Wilcoxon paired signed-rank test P = 6.2e-42), with 81% of hvCpGs considered temporally stable versus 67% of controls (n = 1169 pairs; array background: 13%).
+## 1.2% of hvCpGs overlapped CpGs that show increased methylation variability with age, compared to 2.6% of t0 distribution-matched controls (n = 1173 pairs) and 1.4% of the array background.
