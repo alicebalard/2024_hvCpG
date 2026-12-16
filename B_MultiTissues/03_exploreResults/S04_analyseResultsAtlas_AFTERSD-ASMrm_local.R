@@ -445,6 +445,11 @@ overlapDerakhshan <- rbindlist(lapply(names(arrayCpGs), function(arr) {
   }), idcol = "top")
 }))
 print(overlapDerakhshan)
+#        top  array n_scored_on_array n_our_top n_Derakhshan_scored n_overlap pct_of_our_top pct_of_Derakhshan fold_vs_random
+# 1:  top1pc   450K            320396      1244                1862       106            8.5               5.7           14.7
+# 2: top10pc   450K            320396     28115                1862      1265            4.5              67.9            7.7
+# 3:  top1pc   EPIC            629168      1976                1756        95            4.8               5.4           17.2
+# 4: top10pc   EPIC            629168     58947                1756      1186            2.0              67.5            7.2
 
 #########################################
 ## Save main object for other scripts: ##

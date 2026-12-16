@@ -223,6 +223,17 @@ if (!file.exists(f_t0)) {
                   format(nrow(betas), big.mark = ","), ncol(betas)))
   saveRDS(betas, f_t0); rm(betas, detp)
 }
+
+#     round duplicate     N
+# 1:      1         0    90
+# 2:      1         1     2
+# 3:      2         0    90
+# 4:      2         1     2
+# 5:     NA         1     4
+# Age at round 2 minus round 1: median 6.0 years (range 5 to 7)
+# GEO samples: 188; arrays in matrix: 192; T0 arrays (one per woman): 92 (paper: 92 women)
+# T0 Beta matrix: 484,960 probes x 92 samples
+
 betas_t0 <- readRDS(f_t0)
 
 ################################################################################
