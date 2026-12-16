@@ -20,7 +20,8 @@
 ##     samples ~6 years apart, 92 women) for hvCpGs, t0 distribution-matched
 ##     controls and array background. Dashed line at ICC = 0.5 (Flanagan's
 ##     "temporally stable" threshold). *** = Wilcoxon PAIRED signed-rank test
-##     (hvCpG vs its own control) p < 0.001. Text reports % with ICC >= 0.5.
+##     (hvCpG vs its own control) p < 0.001. Text reports % with ICC > 0.5
+##     (Flanagan's definition of stable-VMPs: ICC > 0.50).
 ##
 ##  Fig S6B: proportion of hvCpGs, distribution-matched controls and array
 ##     background overlapping probes with increasing variability with age in
@@ -85,36 +86,37 @@ top1pc_file <- here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt")
 ##     Same table S05 uses to write the top 1% file.
 allCpGs_file <- here("gitignore/table3layers_coveredIn3dt.RDS")
 
-## (c) Per-probe published tables (probe IDs = 450K cg IDs).
-ref <- list(
-  ## Flanagan et al. 2015 (Cancer Epidemiol Biomarkers Prev 24:221) supp. table: temporal ICC
-  flanagan = list(file = here("B_MultiTissues/dataIn/Flanagan2015_ICC.csv"),
-                  probe_col = "probe", value_col = "ICC"),
-  ## Slieker et al. 2016 (Genome Biol) supp. table: age-variably methylated probes
-  slieker  = list(file = here("B_MultiTissues/dataIn/Slieker2016_aVMPs.csv"),
-                  probe_col = "probe"))
+## (c) Flanagan et al. 2015 (Cancer Epidemiol Biomarkers Prev 24:221), GEO GSE61151
+##     (92 women, white blood cells at baseline T0 and ~6 years later T1)
+flanagan_dir <- here("gitignore/Flanagan2015")
+##  - per-probe temporal ICC (computed by the authors on M values after
+##    peak-based correction + ComBat); columns ID_REF, ICC, lbound, ubound, p.value
+flanagan_icc_file <- file.path(flanagan_dir, "GSE61151_Summary_icc_M.txt")
+##  - GenomeStudio matrix (485,577 probes x 192 arrays; per array: AVG_Beta,
+##    Signal_A, Signal_B, Detection Pval), used for the KS matching at T0
+flanagan_mat_file <- file.path(flanagan_dir, "GSE61151_Matrix_raw_signal.txt")
+##  - GEO sample annotation (series matrix): links each array (p1A1, ...) to
+##    its time point. Read from this file if present, otherwise from GEO.
+flanagan_series_file <- file.path(flanagan_dir, "GSE61151_series_matrix.txt.gz")
+##  The pData column holding the time point, and a regular expression matching
+##  its value for the FIRST time point. Run section 2 once: it prints the
+##  annotation; then edit these two lines.
+gse61151_t0_column <- "characteristics_ch1.1"   # EDIT
+gse61151_t0_regex  <- "T0|baseline"             # EDIT
 
-## (d) Methylation data used for the KS matching (matrix: rows = 450K probe IDs,
-##     columns = samples, Beta values)
-##  - GSE61151 (Flanagan) is downloaded below with GEOquery; set how the FIRST
-##    time point is identified in the GEO sample annotation (run section 2 once,
-##    look at the printed table, then edit these two lines)
-gse61151_t0_column <- "characteristics_ch1.1"   # EDIT: pData column holding the time point
-gse61151_t0_value  <- "time point: 1"           # EDIT: its value for the first sample
+## (d) Slieker et al. 2016 (Genome Biol 17:191), Additional file 2: validated
+##     age-variably methylated probes (aVMPs); columns Chromosome, Start, End, CpG
+slieker_file <- here("gitignore/Slieker2016/13059_2016_1053_MOESM2_ESM.xlsx")
 
 ################################################################################
 ## 1. hvCpG set and array background
 ################################################################################
-read_ref <- function(r) {
-  x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file)) else fread(r$file)
-  cols <- c(r$probe_col, r$value_col)
-  stopifnot(all(cols %in% names(x)))            # wrong column names -> edit section 0
-  x <- x[, ..cols]
-  setnames(x, c("probe", if (!is.null(r$value_col)) "value"))
-  unique(x, by = "probe")
-}
-flanagan <- read_ref(ref$flanagan)
-slieker  <- read_ref(ref$slieker)
+## Flanagan temporal ICC: probe, value
+flanagan <- unique(fread(flanagan_icc_file)[!is.na(ICC), .(probe = ID_REF, value = ICC)], by = "probe")
+## Slieker aVMPs: probe
+slieker  <- unique(as.data.table(readxl::read_excel(slieker_file))[, .(probe = CpG)])
+message(sprintf("Flanagan ICC: %s probes; Slieker aVMPs: %s probes",
+                format(nrow(flanagan), big.mark = ","), format(nrow(slieker), big.mark = ",")))
 
 ## Our top 1% (hg38) -> 450K probe IDs
 top1pc <- fread(top1pc_file, header = FALSE)[[1]]
@@ -143,22 +145,50 @@ candidates <- if (exclude_hv_from_candidates) setdiff(background, hv_probes) els
 ################################################################################
 ## 2. Methylation matrices for the matching
 ################################################################################
-## GSE61151, first time point (t0)
-f_t0 <- here("gitignore/GSE61151_t0_betas.RDS")
+## GSE61151, first time point (T0): Beta matrix (rows = probes, columns = the
+## 92 T0 arrays). Built once from the GenomeStudio matrix, then cached.
+f_t0 <- here("gitignore/Flanagan2015/GSE61151_t0_betas.RDS")
 if (!file.exists(f_t0)) {
+  ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
+  hdr  <- names(fread(flanagan_mat_file, nrows = 0))
+  bcol <- grep("AVG_Beta$",       hdr, value = TRUE)
+  pcol <- grep("Detection.?Pval$", hdr, value = TRUE)
+  arrays <- sub("[. ]AVG_Beta$", "", bcol)
+  stopifnot(length(bcol) == length(pcol),
+            identical(arrays, sub("[. ]Detection.?Pval$", "", pcol)))
+  mat <- fread(flanagan_mat_file, select = c("TargetID", bcol, pcol))
+  betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
+  dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
+
+  ## (ii) Which arrays are T0? From the GEO sample annotation
   library(GEOquery)
-  gse <- getGEO("GSE61151", GSEMatrix = TRUE)[[1]]
-  pd  <- pData(gse)
+  gse <- if (file.exists(flanagan_series_file)) getGEO(filename = flanagan_series_file, getGPL = FALSE) else
+    getGEO("GSE61151", GSEMatrix = TRUE, getGPL = FALSE)[[1]]
+  pd <- as.data.table(pData(gse), keep.rownames = "GSM")
+  ## The pData column whose values are the array names of the matrix (p1A1, ...)
+  link <- names(pd)[vapply(pd, function(z) mean(as.character(z) %in% arrays) > 0.9, NA)]
+  if (length(link) == 0) {                       # names may be embedded in longer text
+    link <- names(pd)[vapply(pd, function(z) mean(sub(".*?(p[0-9]+[A-H][0-9]+).*", "\\1", z) %in% arrays) > 0.9, NA)]
+    pd[, array := sub(".*?(p[0-9]+[A-H][0-9]+).*", "\\1", get(link[1]))]
+  } else pd[, array := as.character(get(link[1]))]
   ## Look at the annotation to find the time-point column, then edit section 0
-  print(lapply(pd[, grepl("characteristics|title|source", names(pd))], function(z) head(table(z), 10)))
+  print(lapply(pd[, .SD, .SDcols = patterns("characteristics|title|source|description")],
+               function(z) head(table(z), 10)))
+  if (length(link) == 0) stop("No pData column links GEO samples to the matrix arrays: look at pd and set pd$array by hand")
   stopifnot(gse61151_t0_column %in% names(pd))
-  t0_samples <- rownames(pd)[pd[[gse61151_t0_column]] == gse61151_t0_value]
-  message("t0 samples: ", length(t0_samples))      # expect 92 (one per woman)
-  betas <- exprs(gse)
-  ## If the series matrix holds no Betas, download the processed supplementary
-  ## file from GEO instead and read it here
-  stopifnot(nrow(betas) > 400000)
-  saveRDS(betas[, t0_samples], f_t0)
+  t0_arrays <- pd[grepl(gse61151_t0_regex, get(gse61151_t0_column)), array]
+  message(sprintf("GEO samples: %d; arrays in matrix: %d; T0 arrays: %d (expect 92)",
+                  nrow(pd), length(arrays), length(t0_arrays)))
+  stopifnot(length(t0_arrays) == 92, all(t0_arrays %in% arrays))
+
+  ## (iii) Flanagan QC: Beta = NA where detection p > 0.05; drop probes not
+  ##       detected in > 20% of the T0 samples
+  betas <- betas[, t0_arrays]; detp <- detp[, t0_arrays]
+  betas[detp > 0.05] <- NA
+  betas <- betas[rowMeans(is.na(betas)) <= 0.2, ]
+  message(sprintf("T0 Beta matrix: %s probes x %d samples",
+                  format(nrow(betas), big.mark = ","), ncol(betas)))
+  saveRDS(betas, f_t0); rm(betas, detp)
 }
 betas_t0 <- readRDS(f_t0)
 
@@ -281,7 +311,7 @@ dA[, set := factor(set, levels = c("hvCpGs", "t0_distribution-matched controls",
 
 wA <- wilcox.test(pairsA$icc_hv, pairsA$icc_ctrl, paired = TRUE)
 starsA <- if (wA$p.value < 0.001) "***" else if (wA$p.value < 0.01) "**" else if (wA$p.value < 0.05) "*" else "n.s."
-summA  <- dA[, .(n = .N, median_ICC = median(icc), pct_stable = 100 * mean(icc >= 0.5)), by = set]
+summA  <- dA[, .(n = .N, median_ICC = median(icc), pct_stable = 100 * mean(icc > 0.5)), by = set]
 print(summA); print(wA)
 
 pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
