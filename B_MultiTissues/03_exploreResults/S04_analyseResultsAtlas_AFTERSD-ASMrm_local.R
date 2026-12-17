@@ -4,6 +4,41 @@
 ## New run: SNPs MAF 1% excluded
 
 #####################################################################
+## QUICK CHECK, runs on its own (select down to "end of chrX check"; needs only
+## the saved table gitignore/table3layers_coveredIn3dt.RDS, made further down):
+## are the sex chromosomes over-represented among the top 1% hvCpGs? The atlas
+## mixes male and female donors, so X-inactivation (women only) can make chrX
+## CpGs look hypervariable. Compare each chromosome's share of the top 1% with
+## its share of all scored CpGs (fold > 1 = over-represented), and test chrX vs
+## autosomes.
+library(here)
+library(data.table)
+local({
+  tab3layers <- readRDS(here("gitignore/table3layers_coveredIn3dt.RDS"))
+  chr_all <- sub("_.*", "", tab3layers$chr_pos)
+  chr_top <- chr_all[which(tab3layers$percentile_logBF_per_ds_allLayers >= 99)]   # top 1% (202,493)
+  chrTab  <- merge(data.table(chr = names(table(chr_all)), n_all = as.vector(table(chr_all))),
+                   data.table(chr = names(table(chr_top)), n_top = as.vector(table(chr_top))),
+                   by = "chr", all.x = TRUE)
+  chrTab[is.na(n_top), n_top := 0L]
+  chrTab[, `:=`(pct_all = 100 * n_all / sum(n_all), pct_top = 100 * n_top / sum(n_top))]
+  chrTab[, fold := pct_top / pct_all]
+  print(chrTab[order(-fold)], digits = 3)
+  ## chrX vs autosomes: proportion of scored CpGs that are in the top 1%
+  isX  <- chr_all == "chrX"; isA <- !chr_all %in% c("chrX", "chrY")
+  topX <- sum(chr_top == "chrX"); topA <- sum(!chr_top %in% c("chrX", "chrY"))
+  ftX  <- fisher.test(matrix(c(topX, sum(isX) - topX, topA, sum(isA) - topA), 2, byrow = TRUE))
+  message(sprintf(paste0("chrX: %s of %s top 1%% CpGs (%.1f%%) vs %.1f%% of all scored CpGs; ",
+                         "%.2f%% of chrX CpGs vs %.2f%% of autosomal CpGs are in the top 1%% (OR = %.2f, P = %.2g)"),
+                  format(topX, big.mark = ","), format(length(chr_top), big.mark = ","),
+                  100 * topX / length(chr_top), 100 * mean(isX),
+                  100 * topX / sum(isX), 100 * topA / sum(isA), ftX$estimate, ftX$p.value))
+})
+invisible(gc())
+## end of chrX check
+#####################################################################
+
+#####################################################################
 ## Prepare
 library(here)
 ## Load libraries
