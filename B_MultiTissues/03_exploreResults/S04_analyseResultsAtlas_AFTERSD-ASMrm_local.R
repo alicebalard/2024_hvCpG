@@ -33,8 +33,31 @@ local({
                   format(topX, big.mark = ","), format(length(chr_top), big.mark = ","),
                   100 * topX / length(chr_top), 100 * mean(isX),
                   100 * topX / sum(isX), 100 * topA / sum(isA), ftX$estimate, ftX$p.value))
+  
+  ## Fold enrichment of the top 1% per autosome vs gene density (genes per Mb)
+  library(TxDb.Hsapiens.UCSC.hg38.knownGene)
+  gn   <- GenomicFeatures::genes(TxDb.Hsapiens.UCSC.hg38.knownGene)
+  gden <- data.table(chr = names(table(as.character(GenomicRanges::seqnames(gn)))),
+                     n_genes = as.vector(table(as.character(GenomicRanges::seqnames(gn)))))
+  gden[, len_Mb := GenomeInfoDb::seqlengths(TxDb.Hsapiens.UCSC.hg38.knownGene)[chr] / 1e6]
+  d <- merge(chrTab[chr %in% paste0("chr", 1:22)], gden, by = "chr")
+  d[, gene_density := n_genes / len_Mb]
+  print(cor.test(d$fold, d$gene_density, method = "spearman"))
 })
 invisible(gc())
+
+# chrX: 12,603 of 202,493 top 1% CpGs (6.2%) vs 3.0% of all scored CpGs; 2.10% of
+# chrX CpGs vs 0.97% of autosomal CpGs are in the top 1% (OR = 2.20, P = 0)
+
+# Spearman's rank correlation rho
+# 
+# data:  d$fold and d$gene_density
+# S = 3134, p-value = 4.258e-05
+# alternative hypothesis: true rho is not equal to 0
+# sample estimates:
+#        rho 
+# -0.7696217 
+
 ## end of chrX check
 #####################################################################
 

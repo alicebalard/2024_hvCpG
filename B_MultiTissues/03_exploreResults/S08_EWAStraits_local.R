@@ -71,8 +71,7 @@ hv_all <- hv; ctrl_all <- ctrl                 # all chromosomes, kept for the s
 if (autosomes_only) { hv <- setdiff(hv, sexchr); ctrl <- setdiff(ctrl, sexchr) }
 message(sprintf("hvCpGs: %s | unique distribution-matched controls: %s",
                 format(length(hv), big.mark = ","), format(length(ctrl), big.mark = ",")))
-# hvCpGs: 1,054 | unique distribution-matched controls: 797   (all chromosomes)
-# autosomes only: 948 hvCpGs | 780 controls
+# hvCpGs: 948 | unique distribution-matched controls: 780
 
 #### 2. EWAS catalog: significant CpG-trait associations ########################
 ## Column names differ in case between catalog versions (CpG/cpg, P/p,
@@ -99,7 +98,7 @@ message(sprintf("EWAS catalog: %s significant CpG-trait pairs, %s traits, %s CpG
 pct_any <- function(s) 100 * mean(s %in% ewas$cpg)
 message(sprintf("CpGs with >= 1 EWAS association: hvCpGs %.1f%% (%s traits) | controls %.1f%%",
                 pct_any(hv), uniqueN(ewas[cpg %in% hv, trait]), pct_any(ctrl)))
-# CpGs with >= 1 EWAS association: hvCpGs 89.6% (348 traits) | controls 97.0%
+# CpGs with >= 1 EWAS association: hvCpGs 88.6% (344 traits) | controls 97.2%
 
 #### 3. Per-trait enrichment of hvCpGs vs controls (Fisher's exact test) ########
 tab <- ewas[, .(n_hv   = sum(cpg %in% hv),
@@ -128,6 +127,8 @@ fwrite(tab, file.path(outdir, paste0("TableS_EWAStraits_top1pc", tag, ".tsv")), 
 ## order traits by odds ratio: most depleted at the top, most enriched at the bottom
 tabfinal <- tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = round(prop_ctrl, 2),
                     OR = round(OR, 2), p_FET = signif(p_FET, 2), FDR = signif(FDR, 2))]
+
+tabfinal
 fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"), 
                            paste0("TableS_script08_EWAStraits_top1pc_clean", tag, ".tsv")), sep = "\t")
 
@@ -147,6 +148,24 @@ fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"),
 # 12:                             crohn's disease    71    6.74     45      5.65  1.21 3.8e-01 4.5e-01
 # 13:                        monozygotic twinning    33    3.13     21      2.63  1.19 5.8e-01 6.2e-01
 # 14: maternal education at the time of pregnancy    14    1.33     10      1.25  1.06 1.0e+00 1.0e+00
+
+## Without sex chromosomes:
+#                                          trait  n_hv prop_hv n_ctrl prop_ctrl    OR   p_FET     FDR
+# 1:                                      tissue   315   33.23    538     68.97  0.22 2.7e-50 4.1e-49
+# 2:                             gestational age    19    2.00    161     20.64  0.08 1.7e-39 1.3e-38
+# 3:                        fetal vs adult liver    16    1.69     77      9.87  0.16 2.1e-14 1.0e-13
+# 4:                  clear cell renal carcinoma    29    3.06     98     12.56  0.22 3.6e-14 1.4e-13
+# 5:                                         sex   130   13.71    216     27.69  0.42 6.7e-13 2.0e-12
+# 6:                                         age   684   72.15    660     84.62  0.47 4.1e-10 1.0e-09
+# 7:                               hiv infection    26    2.74     44      5.64  0.47 3.0e-03 6.5e-03
+# 8:                                   ethnicity    20    2.11      5      0.64  3.34 1.4e-02 2.6e-02
+# 9:                  inflammatory bowel disease    63    6.65     31      3.97  1.72 1.9e-02 3.1e-02
+# 10:                          ulcerative colitis    74    7.81     42      5.38  1.49 5.3e-02 8.0e-02
+# 11:                             crohn's disease    70    7.38     45      5.77  1.30 2.1e-01 2.8e-01
+# 12:                        monozygotic twinning    33    3.48     21      2.69  1.30 4.1e-01 5.1e-01
+# 13:                                  infant sex    21    2.22     22      2.82  0.78 4.4e-01 5.1e-01
+# 14:     crisp2 protein levels (seqid = 9282-12)    10    1.05      7      0.90  1.18 8.1e-01 8.4e-01
+# 15: maternal education at the time of pregnancy    14    1.48     10      1.28  1.15 8.4e-01 8.4e-01
 
 ## Sex chromosomes: how many hvCpGs / controls, and does the sex depletion survive on autosomes?
 ## (uses all chromosomes whatever autosomes_only is)
@@ -214,3 +233,8 @@ message(sprintf(paste0(
 # (P < 1e-4) with one or more of 348 traits in the EWAS catalog 
 # (97% of distribution-matched controls). Of the 14 traits overlapping >= 1% of hvCpGs,
 #   8 differ from distribution-matched controls at FDR < 0.05: 7 depleted and 1 enriched.
+
+# 89% of the 948 top 1% hvCpGs on the 450K array (autosomes) show significant associations 
+# (P < 1e-4) with one or more of 344 traits in the EWAS catalog (97% of distribution-matched controls).
+# Of the 15 traits overlapping >= 1% of hvCpGs, 9 differ from distribution-matched controls at FDR < 0.05: 
+#   7 depleted and 2 enriched.
