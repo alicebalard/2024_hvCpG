@@ -29,10 +29,17 @@
 ##     yrs). Error bars = bootstrapped 95% CI ("All bootstrapped 95% confidence
 ##     intervals were calculated over 1000 bootstrap samples").
 ##
-## Difference with Maria: no probe-reliability filter. She removed 450K probes
-##  with poor technical ICCs (Sugden et al. 2020; Bose et al. 2014); our hvCpGs
-##  come from WGBS with a coverage cutoff, so all top 1% CpGs on the 450K array
-##  are kept, and all background probes are candidate controls.
+##  Probe reliability (Methods), applied here as Maria did (switch
+##     `remove_unreliable` below): a 450K probe is technically UNRELIABLE if
+##     ICC <= 0.4  in Sugden et al. 2020 (450K vs EPIC, 365 blood samples), OR
+##     ICC <= 0.37 in Bose et al. 2014 (technical replicates, 265 ARIC samples).
+##     Unreliable probes are removed from the hvCpGs, from the candidate
+##     controls and from the array background.
+##
+## Differences with Maria:
+##  - hvCpGs = our top 1% WGBS atlas CpGs that are on the 450K array.
+##  - Fig S6B uses the same GSE61151 t0 controls as Fig S6A (not Blood_Cauc).
+##  - hvCpGs are never candidate controls (see ASSUMPTION 2).
 ##
 ## Points where the paper is not explicit, and what this script does
 ## (marked "## ASSUMPTION" in the code):
@@ -46,12 +53,12 @@
 ##      CpGs scored in our atlas analysis (her definition: CpGs covered in >= 15
 ##      of her 30 datasets; this is the analogue for our data).
 ##
-## Run on the server: the KS matching is a brute-force search (every hvCpG vs
-## every background probe), written in C++ (Rcpp) + parallel over cores.
+## Run on the server: the KS matching compares every hvCpG with every
+## candidate probe (C++ via Rcpp, ~1 min on one core).
 ################################################################################
 
 #####################################################################
-## Prepare
+## Prepare: packages, settings, output folder, probe <-> hg38 dictionary
 library(here)
 source(here("B_MultiTissues", "quiet_library.R"))
 library(data.table)
@@ -68,6 +75,8 @@ ncores  <- 1           # cores for the KS matching. 1 is enough (~1 min for ~1,2
                        # x ~320,000 candidates) and avoids forked workers: on SGE, h_vmem
                        # counts each fork's full virtual memory, which can kill the job
 K_cand  <- 50          # see section 3: number of smallest-D candidates re-tested with ks.test
+remove_unreliable <- TRUE   # TRUE = remove technically unreliable 450K probes, as Maria
+                            # (needs the Sugden and Bose tables, section 0 (e) and (f))
 
 outdir <- here("B_MultiTissues/dataOut/figures/script07")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
@@ -109,19 +118,37 @@ flanagan_series_file <- file.path(flanagan_dir, "GSE61151_series_matrix.txt.gz")
 ##     age-variably methylated probes (aVMPs); columns Chromosome, Start, End, CpG
 slieker_file <- here("gitignore/Slieker2016/13059_2016_1053_MOESM2_ESM.xlsx")
 
+## (e) Sugden et al. 2020 (Patterns 1:100014) supplementary table: per-probe ICC
+##     between 450K and EPIC measurements of the same 365 blood samples.
+##     EDIT the file name and the two column names to match the downloaded table
+##     (csv, tsv or xlsx; for xlsx, set the sheet if the table is not the first one).
+sugden <- list(file = here("gitignore/Sugden2020/Sugden2020_ICC.csv"),   # EDIT
+               sheet = 1, probe_col = "probe", icc_col = "ICC")             # EDIT
+
+## (f) Bose et al. 2014 (BMC Bioinformatics 15:312) additional file: per-probe ICC
+##     between technical replicates (450K, 265 ARIC blood samples). EDIT as for (e).
+bose   <- list(file = here("gitignore/Bose2014/Bose2014_ICC.csv"),       # EDIT
+               sheet = 1, probe_col = "probe", icc_col = "ICC")             # EDIT
+
 ################################################################################
 ## 1. hvCpG set and array background
+##    What this step does:
+##    - reads the two published per-probe tables used in the figure;
+##    - turns our top 1% CpGs (hg38 positions) into 450K probe IDs = hvCpGs;
+##    - defines the array background (450K probes among the CpGs we scored);
+##    - removes technically unreliable probes (if remove_unreliable);
+##    - defines the candidate controls (background minus hvCpGs).
 ################################################################################
-## Flanagan temporal ICC: probe, value
+## Flanagan temporal ICC: one row per probe (probe, value)
 flanagan <- unique(fread(flanagan_icc_file)[!is.na(ICC), .(probe = ID_REF, value = ICC)], by = "probe")
-## Slieker aVMPs: probe
+## Slieker age-variably methylated probes: one row per probe (probe)
 slieker  <- unique(as.data.table(readxl::read_excel(slieker_file))[, .(probe = CpG)])
 message(sprintf("Flanagan ICC: %s probes; Slieker aVMPs: %s probes",
                 format(nrow(flanagan), big.mark = ","), format(nrow(slieker), big.mark = ",")))
 
 # Flanagan ICC: 484,949 probes; Slieker aVMPs: 6,366 probes
 
-## Our top 1% (hg38) -> 450K probe IDs
+## Our top 1% (hg38 positions) -> 450K probe IDs: these are our hvCpGs
 top1pc <- fread(top1pc_file, header = FALSE)[[1]]
 stopifnot(length(unique(top1pc)) == 202493)
 ## dico also holds EPIC-only probes: keep 450K probes only (all reference data are 450K)
@@ -144,17 +171,50 @@ cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s pro
             format(length(background), big.mark = ",")))
 # Top 1% hvCpGs: 202,493; on the 450K array: 1,244. Array background: 320,396 probes.
 
+## Technical reliability, as Maria: a probe is unreliable if its ICC is <= 0.4
+## in Sugden et al. (450K vs EPIC) OR <= 0.37 in Bose et al. (technical
+## replicates). Probes absent from a table are not called unreliable by it.
+## Unreliable probes are removed from the hvCpGs AND from the background, so
+## hvCpGs, candidate controls and array background are all reliable probes.
+if (remove_unreliable) {
+  ## Read one published ICC table and keep two columns: probe, icc
+  read_icc <- function(r) {
+    x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file, sheet = r$sheet)) else fread(r$file)
+    if (!all(c(r$probe_col, r$icc_col) %in% names(x)))
+      stop(r$file, ": columns '", r$probe_col, "' and '", r$icc_col, "' not found. ",
+           "Columns are: ", paste(names(x), collapse = ", "), ". Edit section 0.")
+    unique(data.table(probe = x[[r$probe_col]], icc = as.numeric(x[[r$icc_col]]))[!is.na(icc)], by = "probe")
+  }
+  sugden_icc <- read_icc(sugden)
+  bose_icc   <- read_icc(bose)
+  unreliable <- union(sugden_icc[icc <= 0.4,  probe],     # Sugden threshold
+                      bose_icc  [icc <= 0.37, probe])     # Bose threshold
+  message(sprintf(paste0("Unreliable 450K probes: %s (Sugden: %s of %s; Bose: %s of %s). ",
+                         "Removed: %s of %s hvCpGs, %s of %s background probes."),
+                  format(length(unreliable), big.mark = ","),
+                  format(sum(sugden_icc$icc <= 0.4), big.mark = ","), format(nrow(sugden_icc), big.mark = ","),
+                  format(sum(bose_icc$icc <= 0.37), big.mark = ","), format(nrow(bose_icc), big.mark = ","),
+                  format(sum(hv_probes %in% unreliable), big.mark = ","), format(length(hv_probes), big.mark = ","),
+                  format(sum(background %in% unreliable), big.mark = ","), format(length(background), big.mark = ",")))
+  hv_probes  <- setdiff(hv_probes,  unreliable)
+  background <- setdiff(background, unreliable)
+}
+
 ## Candidate controls for the KS matching: background minus hvCpGs (ASSUMPTION 2)
 candidates <- setdiff(background, hv_probes)
 
 ################################################################################
-## 2. Methylation matrices for the matching
+## 2. Methylation matrix for the matching
+##    What this step does: builds the Beta matrix of the Flanagan samples at the
+##    first time point (T0): rows = probes, columns = one array per woman.
+##    Built once from the GenomeStudio file, saved, and re-read on later runs.
+##    (i) read Betas + detection p-values; (ii) find the T0 arrays in the GEO
+##    annotation; (iii) apply Flanagan's quality control.
 ################################################################################
-## GSE61151, first time point (T0): Beta matrix (rows = probes, columns = the
-## T0 arrays, one per woman). Built once from the GenomeStudio matrix, then cached.
 f_t0 <- here("gitignore/Flanagan2015/GSE61151_t0_betas.RDS")
 if (!file.exists(f_t0)) {
-  ## (i) Betas and detection p-values only (skip the Signal_A/B columns)
+  ## (i) Read the Beta and detection p-value columns of the 192 arrays only
+  ##     (skip the Signal_A/B columns)
   ##     The file starts with a few description lines before the header:
   ##     start reading at the header line (the first line containing "TargetID")
   hdr  <- names(suppressWarnings(fread(flanagan_mat_file, skip = "TargetID", nrows = 0)))
@@ -171,7 +231,8 @@ if (!file.exists(f_t0)) {
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
 
-  ## (ii) Which arrays are T0? From the GEO sample annotation
+  ## (ii) Which arrays are T0? From the GEO sample annotation, which gives for
+  ##      each array its name (label), woman (subject), round (1 = T0) and age
   library(GEOquery)
   ##     Downloaded once into gitignore/Flanagan2015/ (R's default 60 s download
   ##     timeout is often too short for GEO, hence timeout = 600)
@@ -242,7 +303,12 @@ if (!file.exists(f_t0)) {
 betas_t0 <- readRDS(f_t0)
 
 ################################################################################
-## 3. Distribution matching by Kolmogorov-Smirnov, exactly as in the paper:
+## 3. Distribution-matched controls
+##    What this step does: gives each hvCpG one control CpG whose T0 Beta
+##    values have the same distribution, so that a difference in ICC between
+##    hvCpGs and controls cannot come from their level or spread of methylation.
+##
+##    Rule, exactly as in the paper:
 ##    for each hvCpG, ks.test against every background CpG, keep the one with the greatest p-value, require p > 0.1.
 ##
 ##  Implementation (same result, feasible run time):
@@ -291,7 +357,8 @@ IntegerMatrix topK_minD(NumericVector qv, IntegerVector qs, IntegerVector ql,
   return out;
 }', plugins = "cpp11")   # C++11 is enough: compiles with old system g++ (pchuckle has no -std=gnu++14)
 
-## Flatten a Beta matrix into sorted, NA-free vectors (one per probe)
+## Helper: turn a Beta matrix into sorted vectors without NAs, one per probe,
+## stored end to end (the format the C++ function reads)
 flatten <- function(M) {
   l   <- lapply(seq_len(nrow(M)), function(i) sort(M[i, ]))   # sort() drops NAs
   len <- lengths(l)
@@ -299,6 +366,9 @@ flatten <- function(M) {
        start = c(0L, cumsum(len)[-length(len)]), raw = l)
 }
 
+## Match every hvCpG: C++ shortlist of the 50 closest candidates, then the real
+## ks.test on that shortlist; keep the best, if p > 0.1. Saved to a file named
+## after `tag`, and re-read on later runs.
 ks_match <- function(betas, hv, cand, tag) {
   f_out <- file.path(here("gitignore"), paste0("S07_KSmatched_", tag, "_", variant, ".tsv"))
   if (file.exists(f_out)) {
@@ -336,9 +406,13 @@ ks_match <- function(betas, hv, cand, tag) {
   res
 }
 
-matched_t0 <- ks_match(betas_t0, hv_probes, candidates, "GSE61151t0")   # for Fig S6A and S6B
+## One matching, used for both panels. The file name records whether
+## unreliable probes were removed, so the two versions are saved separately.
+matched_t0 <- ks_match(betas_t0, hv_probes, candidates,
+                       paste0("GSE61151t0", if (remove_unreliable) "_reliable"))
 
-## Sanity plot (as Maria's Fig S3): Beta distributions of hvCpGs vs their controls
+## Check plot (as Maria's Fig S3): the Beta distributions of hvCpGs and of
+## their controls should look alike
 pS3 <- rbind(
   data.table(set = "hvCpGs",                 beta = as.vector(betas_t0[matched_t0$hv_probe, ])),
   data.table(set = "t0 distribution-matched controls", beta = as.vector(betas_t0[matched_t0$ctrl_probe, ]))) |>
@@ -350,12 +424,15 @@ ggsave(file.path(outdir, "check_KSmatching_GSE61151t0.pdf"), pS3, width = 5, hei
 
 ################################################################################
 ## 4. Figure S6A — temporal ICC (Flanagan et al.)
+##    What this step does: compares the temporal ICC of hvCpGs, of their own
+##    controls and of the array background (violins), tests hvCpG vs control
+##    with a paired Wilcoxon test, and counts % temporally stable (ICC > 0.5).
 ################################################################################
 set_cols <- c("hvCpGs" = "orange",
               "t0_distribution-matched controls" = "grey75",
               "array background" = "grey35")
 
-## hvCpGs with a t0 control and an ICC for both (paired design)
+## Pairs (hvCpG, its control) where both have a Flanagan ICC (paired design)
 pairsA <- merge(matched_t0, flanagan[, .(hv_probe = probe, icc_hv = value)], by = "hv_probe")
 pairsA <- merge(pairsA,     flanagan[, .(ctrl_probe = probe, icc_ctrl = value)], by = "ctrl_probe")
 
@@ -365,6 +442,7 @@ dA <- rbind(data.table(set = "hvCpGs", icc = pairsA$icc_hv),
                        icc = flanagan[probe %in% background, value]))
 dA[, set := factor(set, levels = c("hvCpGs", "t0_distribution-matched controls", "array background"))]
 
+## Paired test: each hvCpG against its own control; stars for the bracket
 wA <- wilcox.test(pairsA$icc_hv, pairsA$icc_ctrl, paired = TRUE)
 starsA <- if (wA$p.value < 0.001) "***" else if (wA$p.value < 0.01) "**" else if (wA$p.value < 0.05) "*" else "n.s."
 summA  <- dA[, .(n = .N, median_ICC = median(icc), pct_stable = 100 * mean(icc > 0.5)), by = set]
@@ -385,6 +463,9 @@ pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
 
 ################################################################################
 ## 5. Figure S6B — overlap with age-variably methylated probes (Slieker et al.)
+##    What this step does: for hvCpGs, their controls and the array background,
+##    the proportion that are age-variably methylated probes, with a 95% CI
+##    from 1,000 bootstrap samples (resampling CpGs with replacement).
 ################################################################################
 ## Same hvCpG-control pairs as Fig S6A (matched in GSE61151 t0)
 t0_background <- intersect(background, rownames(betas_t0))   # array background covered in GSE61151
@@ -414,7 +495,9 @@ figS6 <- cowplot::plot_grid(pS6A, pS6B, nrow = 1, labels = c("A", "B"), align = 
 ggsave(file.path(outdir, "FigS6_temporalStability_top1pc.pdf"), figS6, width = 9, height = 5.5, bg = "white")
 
 ################################################################################
-## 6. Numbers for the text (same sentences as Maria's Results)
+## 6. Numbers for the text
+##    What this step does: prints the two Results sentences (same wording as
+##    Maria's) with the numbers of this run, plus a draft figure legend.
 ################################################################################
 cat(sprintf(paste0(
   "\nThe temporal stability of hvCpGs was %s than that of controls (Wilcoxon paired ",
@@ -441,6 +524,7 @@ cat(sprintf(paste0(
 # 18-to-88-year olds by Slieker et al. (2016). Error bars: bootstrapped 95% CI (1000 samples).
 
 
+## Output of the run WITHOUT the reliability filter (remove_unreliable = FALSE):
 ## Flanagan ICC: 484,949 probes; Slieker aVMPs: 6,366 probes
 ## 66.0% of 450K probes are among our scored CpGs
 ## Top 1% hvCpGs: 202,493; on the 450K array: 1,244. Array background: 320,396 probes.
