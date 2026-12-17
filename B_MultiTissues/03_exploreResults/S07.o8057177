@@ -104,8 +104,6 @@ alternative hypothesis: true location shift is not equal to 0
 
 The temporal stability of hvCpGs was significantly greater than that of controls (Wilcoxon paired signed-rank test P = 2.0e-17), with 88% of hvCpGs considered temporally stable versus 79% of controls (n = 1050 pairs; array background: 13%).
 1.3% of hvCpGs overlapped CpGs that show increased methylation variability with age, compared to 3.1% of t0 distribution-matched controls (n = 1054 pairs) and 1.4% of the array background.
-[GSE61151t0_allProbes] matching 1224 hvCpGs against 319067 candidate controls (1 cores)
-[GSE61151t0_allProbes] 1173 of 1224 hvCpGs matched (KS p > 0.1)
                              set      n median_ICC pct_unreliable
                           <fctr>  <int>      <num>          <num>
 1:                        hvCpGs   1173  0.8592628       7.928389
