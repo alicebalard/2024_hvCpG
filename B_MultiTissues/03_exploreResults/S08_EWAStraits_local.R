@@ -105,12 +105,19 @@ tab[, c("OR", "OR_low", "OR_high", "p_FET") := rbindlist(Map(fet, n_hv, n_ctrl))
 tab[, FDR := p.adjust(p_FET, "BH")]
 setorder(tab, p_FET)
 
-## Study IDs behind each kept trait (as in Supp Table S9)
+## Study IDs behind each kept trait (as in Supp Table S9 in Derakhshan et al.)
 ids <- sig[trait %in% tab$trait & cpg %in% hv, .(EWAS_catalog_StudyIDs = paste(unique(study_id), collapse = "; ")), by = trait]
 tab <- merge(tab, ids, by = "trait", all.x = TRUE)[order(p_FET)]
-fwrite(tab, file.path(outdir, "TableS9_EWAStraits_top1pc.tsv"), sep = "\t")
-print(tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = round(prop_ctrl, 2),
-              OR = round(OR, 2), p_FET = signif(p_FET, 2), FDR = signif(FDR, 2))], nrows = 100)
+
+## Save
+fwrite(tab, file.path(outdir, "TableS_EWAStraits_top1pc.tsv"), sep = "\t")
+
+## order traits by odds ratio: most depleted at the top, most enriched at the bottom
+tabfinal <- tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = round(prop_ctrl, 2),
+                    OR = round(OR, 2), p_FET = signif(p_FET, 2), FDR = signif(FDR, 2))]
+fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"), 
+                           "TableS_script08_EWAStraits_top1pc_clean.tsv"), sep = "\t")
+
 #                                          trait  n_hv prop_hv n_ctrl prop_ctrl    OR   p_FET     FDR
 # 1:                             gestational age    19    1.80    161     20.20  0.07 1.3e-42 1.9e-41
 # 2:                                      tissue   393   37.29    541     67.88  0.28 2.8e-39 1.9e-38
@@ -127,30 +134,34 @@ print(tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = roun
 # 13:                        monozygotic twinning    33    3.13     21      2.63  1.19 5.8e-01 6.2e-01
 # 14: maternal education at the time of pregnancy    14    1.33     10      1.25  1.06 1.0e+00 1.0e+00
 
-#### 4. Figure (as Fig 4B): odds ratios of traits with FET P <= 0.01 ##########
-pl <- tab[p_FET <= p_plot]
-if (!nrow(pl)) { message("No trait with FET P <= ", p_plot, ": plotting the 10 smallest P instead"); pl <- head(tab, 10) }
-pl[, trait := factor(trait, levels = rev(trait))]
-g <- ggplot(pl, aes(x = OR, y = trait, fill = -log10(p_FET))) +
-  geom_col() +
-  geom_errorbar(aes(xmin = OR_low, xmax = OR_high), width = 0.2, orientation = "y") +
+#### 4. Figure (as Fig 4B): odds ratios of all traits overlapping >= 1% of hvCpGs
+tab[, trait := factor(as.character(trait), levels = as.character(trait)[order(OR, decreasing = TRUE)])]
+g <- ggplot(tab[tab$FDR < 0.05,], aes(x = OR, y = trait)) +
   geom_vline(xintercept = 1, linetype = "dashed") +
-  scale_fill_viridis_c(name = expression(-log[10](FET~P))) +
-  labs(x = "Enrichment odds ratio (top 1% hvCpGs vs distribution-matched controls)", y = NULL) +
+  geom_errorbar(aes(xmin = OR_low, xmax = OR_high), width = 0.2, orientation = "y") +
+  geom_point(aes(fill = -log10(FDR)), shape = 21, size = 3) +
+  scale_x_log10(breaks = c(0.05, 0.1, 0.25, 0.5, 1, 2, 4, 10)) +
+  scale_fill_viridis_c(name = expression(-log[10](pFDR))) +
+  labs(x = "Odds ratio, log scale (top 1% hvCpGs vs distribution-matched controls)\n< 1: depleted   |   > 1: enriched",
+       y = NULL) +
   theme_bw(base_size = 11)
 ggsave(file.path(outdir, "Fig4B_EWAStraitEnrichment_top1pc.pdf"), g,
-       width = 7, height = 1.2 + 0.3 * nrow(pl))
+       width = 7, height = 1.2 + 0.3 * nrow(tab))
+
+## Save in supp folder
+ggsave(file.path(here("B_MultiTissues/dataOut/figures/final/supp/FigS_scriptS08_EWAStraitEnrichment_top1pc.pdf")), g,
+       width = 7, height = 1.2 + 0.3 * nrow(tab))
 
 #### 5. Results sentences ######################################################
 message(sprintf(paste0(
   "%.0f%% of the %s top 1%% hvCpGs on the 450K array show significant associations ",
   "(P < 1e-4) with one or more of %s traits in the EWAS catalog (%.0f%% of distribution-matched controls). ",
-  "%s traits overlap >= 1%% of hvCpGs; %s are enriched (OR > 1, FET P <= %s) and %s depleted ",
-  "relative to distribution-matched controls (%s with FDR < 0.05)."),
+  "Of the %s traits overlapping >= 1%% of hvCpGs, %s differ from distribution-matched controls ",
+  "at FDR < 0.05: %s depleted and %s enriched."),
   pct_any(hv), format(length(hv), big.mark = ","), uniqueN(ewas[cpg %in% hv, trait]), pct_any(ctrl),
-  nrow(tab), tab[OR > 1 & p_FET <= p_plot, .N], p_plot, tab[OR < 1 & p_FET <= p_plot, .N], tab[FDR < 0.05, .N]))
+  nrow(tab), tab[FDR < 0.05, .N], tab[FDR < 0.05 & OR < 1, .N], tab[FDR < 0.05 & OR > 1, .N]))
 
-# 90% of the 1,054 top 1% hvCpGs on the 450K array show significant associations (P < 1e-4)
-# with one or more of 348 traits in the EWAS catalog (97% of distribution-matched controls). 
-# 14 traits overlap >= 1% of hvCpGs; 0 are enriched (OR > 1, FET P <= 0.01) and 7 depleted 
-# relative to distribution-matched controls (8 with FDR < 0.05).
+# 90% of the 1,054 top 1% hvCpGs on the 450K array show significant associations 
+# (P < 1e-4) with one or more of 348 traits in the EWAS catalog 
+# (97% of distribution-matched controls). Of the 14 traits overlapping >= 1% of hvCpGs,
+#   8 differ from distribution-matched controls at FDR < 0.05: 7 depleted and 1 enriched.
