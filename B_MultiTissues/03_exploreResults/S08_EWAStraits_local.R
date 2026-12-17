@@ -134,6 +134,43 @@ fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"),
 # 13:                        monozygotic twinning    33    3.13     21      2.63  1.19 5.8e-01 6.2e-01
 # 14: maternal education at the time of pregnancy    14    1.33     10      1.25  1.06 1.0e+00 1.0e+00
 
+## Sex chromosomes: how many hvCpGs / controls, and does the sex depletion survive on autosomes?
+
+library(IlluminaHumanMethylation450kanno.ilmn12.hg19)
+ann    <- minfi::getAnnotation(IlluminaHumanMethylation450kanno.ilmn12.hg19)
+sexchr <- rownames(ann)[ann$chr %in% c("chrX", "chrY")]
+message(sprintf("On chrX/Y: %d of %d hvCpGs, %d of %d controls",
+                sum(hv %in% sexchr), length(hv), sum(ctrl %in% sexchr), length(ctrl)))
+# On chrX/Y: 106 of 1054 hvCpGs, 17 of 797 controls
+## --> X/Y probes are among the hvCpGs, not the controls. 106 of 1,054 hvCpGs (10%) are on X/Y, against 17 of 797 controls (2%).
+
+hv_a <- setdiff(hv, sexchr); ctrl_a <- setdiff(ctrl, sexchr)     # autosomes only
+for (tr in c("sex", "infant sex")) {
+  s  <- ewas[trait == tr, cpg]
+  a  <- sum(hv_a %in% s); c <- sum(ctrl_a %in% s)
+  ft <- fisher.test(matrix(c(a, length(hv_a) - a, c, length(ctrl_a) - c), 2, byrow = TRUE))
+  message(sprintf("%s, autosomes only: hvCpGs %.1f%% (%d/%d) vs controls %.1f%% (%d/%d), OR = %.2f, P = %.2g",
+                  tr, 100 * a / length(hv_a), a, length(hv_a), 100 * c / length(ctrl_a), c, length(ctrl_a),
+                  ft$estimate, ft$p.value))
+}
+# sex, autosomes only: hvCpGs 13.7% (130/948) vs controls 27.7% (216/780), OR = 0.42, P = 6.7e-13
+# infant sex, autosomes only: hvCpGs 2.2% (21/948) vs controls 2.8% (22/780), OR = 0.78, P = 0.44
+
+## See tab above results for sex:
+#                                          trait  n_hv prop_hv n_ctrl prop_ctrl    OR   p_FET     FDR
+# 6:                                         sex   229   21.73    231     28.98  0.68 4.1e-04 9.5e-04
+
+# Almost all X/Y hvCpGs are sex-associated. Overall, 229 hvCpGs were sex-associated 
+# and 130 remain on autosomes, so 99 of the 106 X/Y hvCpGs (93%) are sex-associated. 
+# Their hypervariability most likely reflects the mix of male and female donors in the
+# atlas (X-inactivation in women only), not interindividual variation
+
+# On autosomes, the depletion is stronger. Without X/Y, 13.7% of hvCpGs vs 27.7% 
+# of controls are sex-associated (OR 0.42, P = 6.7 × 10⁻¹³), compared with OR 0.68 
+# with them. The X hvCpGs had been pulling the hvCpG proportion up.
+
+# "Infant sex" is not significant either way (OR 0.78, P = 0.44)
+
 #### 4. Figure (as Fig 4B): odds ratios of all traits overlapping >= 1% of hvCpGs
 tab[, trait := factor(as.character(trait), levels = as.character(trait)[order(OR, decreasing = TRUE)])]
 g <- ggplot(tab[tab$FDR < 0.05,], aes(x = OR, y = trait)) +
