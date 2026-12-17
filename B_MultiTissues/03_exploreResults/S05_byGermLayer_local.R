@@ -362,10 +362,35 @@ writeLines(c(hvCpG_w_matched_control.1pc.df$hvCpG_name, hvCpG_w_matched_control.
 ## Finally, third plot:
 ## Top 1% genome-wide hvCpGs (same definition as the other figures): kept SEPARATE
 ## from cat_cpgs (they may overlap the layer categories, e.g. 10 endomeso CpGs).
-top1pc <- readRDS(here("gitignore/table3layers_coveredIn3dt.RDS"))[
-  percentile_logBF_per_ds_allLayers >= 99, chr_pos]
+tab3layers <- readRDS(here("gitignore/table3layers_coveredIn3dt.RDS"))
+top1pc <- tab3layers[percentile_logBF_per_ds_allLayers >= 99, chr_pos]
 writeLines(top1pc, here("B_MultiTissues/dataOut/CpG2extractS05_top1pc.txt"))
 length(top1pc)   # 202,493
+
+## Are the sex chromosomes over-represented among the top 1%? The atlas mixes male
+## and female donors, so X-inactivation (women only) can make chrX CpGs look
+## hypervariable. Compare each chromosome's share of the top 1% with its share of
+## all scored CpGs (fold > 1 = over-represented), and test chrX vs autosomes.
+chr_all <- sub("_.*", "", tab3layers$chr_pos)
+chr_top <- sub("_.*", "", top1pc)
+chrTab  <- merge(data.table(chr = names(table(chr_all)), n_all = as.vector(table(chr_all))),
+                 data.table(chr = names(table(chr_top)), n_top = as.vector(table(chr_top))),
+                 by = "chr", all.x = TRUE)
+chrTab[is.na(n_top), n_top := 0L]
+chrTab[, `:=`(pct_all = 100 * n_all / sum(n_all), pct_top = 100 * n_top / sum(n_top))]
+chrTab[, fold := pct_top / pct_all]
+print(chrTab[order(-fold)], digits = 3)
+
+## chrX vs autosomes: proportion of scored CpGs that are in the top 1%
+isX  <- chr_all == "chrX"; isA <- !chr_all %in% c("chrX", "chrY")
+topX <- sum(chr_top == "chrX"); topA <- sum(!chr_top %in% c("chrX", "chrY"))
+ftX  <- fisher.test(matrix(c(topX, sum(isX) - topX, topA, sum(isA) - topA), 2, byrow = TRUE))
+message(sprintf(paste0("chrX: %s of %s top 1%% CpGs (%.1f%%) vs %.1f%% of all scored CpGs; ",
+                       "%.2f%% of chrX CpGs vs %.2f%% of autosomal CpGs are in the top 1%% (OR = %.2f, P = %.2g)"),
+                format(topX, big.mark = ","), format(length(top1pc), big.mark = ","),
+                100 * topX / length(top1pc), 100 * mean(isX),
+                100 * topX / sum(isX), 100 * topA / sum(isA), ftX$estimate, ftX$p.value))
+rm(tab3layers, chr_all); invisible(gc())
 
 ## --- Extraction (run on pchuckle, then copy the .tsv back) --------------------
 # In pchuckle (after git pull):

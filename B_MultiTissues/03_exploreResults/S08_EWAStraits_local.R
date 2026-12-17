@@ -40,6 +40,11 @@ variant  <- "SNP_SDASMrm"
 p_ewas   <- 1e-4      # EWAS catalog significance threshold (paper)
 min_prop <- 0.01      # keep traits overlapping >= 1% of hvCpGs (paper)
 p_plot   <- 0.01      # Fig 4B shows traits with FET P <= 0.01 (paper)
+autosomes_only <- TRUE   # TRUE = drop chrX/Y hvCpGs and controls, as Derakhshan et al. (whose
+                         # QC removed sex chromosomes). On X, hypervariability mostly reflects
+                         # the mixed-sex atlas (99 of 106 X/Y hvCpGs are sex-associated).
+                         # Output files get the suffix "_autosomes" when TRUE.
+tag <- if (autosomes_only) "_autosomes" else ""
 
 outdir <- here("B_MultiTissues/dataOut/figures/script08")
 dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
@@ -57,9 +62,17 @@ matched <- fread(matched_file)                 # columns hv_probe, ctrl_probe, k
 hv   <- unique(matched$hv_probe)
 ctrl <- unique(matched$ctrl_probe)             # each control counted once
 stopifnot(!any(ctrl %in% hv))
+
+## Sex-chromosome probes (450K annotation, hg19 chromosome names)
+library(IlluminaHumanMethylation450kanno.ilmn12.hg19)
+ann    <- minfi::getAnnotation(IlluminaHumanMethylation450kanno.ilmn12.hg19)
+sexchr <- rownames(ann)[ann$chr %in% c("chrX", "chrY")]
+hv_all <- hv; ctrl_all <- ctrl                 # all chromosomes, kept for the sex check below
+if (autosomes_only) { hv <- setdiff(hv, sexchr); ctrl <- setdiff(ctrl, sexchr) }
 message(sprintf("hvCpGs: %s | unique distribution-matched controls: %s",
                 format(length(hv), big.mark = ","), format(length(ctrl), big.mark = ",")))
-# hvCpGs: 1,054 | unique distribution-matched controls: 797
+# hvCpGs: 1,054 | unique distribution-matched controls: 797   (all chromosomes)
+# autosomes only: 948 hvCpGs | 780 controls
 
 #### 2. EWAS catalog: significant CpG-trait associations ########################
 ## Column names differ in case between catalog versions (CpG/cpg, P/p,
@@ -110,14 +123,15 @@ ids <- sig[trait %in% tab$trait & cpg %in% hv, .(EWAS_catalog_StudyIDs = paste(u
 tab <- merge(tab, ids, by = "trait", all.x = TRUE)[order(p_FET)]
 
 ## Save
-fwrite(tab, file.path(outdir, "TableS_EWAStraits_top1pc.tsv"), sep = "\t")
+fwrite(tab, file.path(outdir, paste0("TableS_EWAStraits_top1pc", tag, ".tsv")), sep = "\t")
 
 ## order traits by odds ratio: most depleted at the top, most enriched at the bottom
 tabfinal <- tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = round(prop_ctrl, 2),
                     OR = round(OR, 2), p_FET = signif(p_FET, 2), FDR = signif(FDR, 2))]
 fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"), 
-                           "TableS_script08_EWAStraits_top1pc_clean.tsv"), sep = "\t")
+                           paste0("TableS_script08_EWAStraits_top1pc_clean", tag, ".tsv")), sep = "\t")
 
+## Output with autosomes_only = FALSE (all chromosomes):
 #                                          trait  n_hv prop_hv n_ctrl prop_ctrl    OR   p_FET     FDR
 # 1:                             gestational age    19    1.80    161     20.20  0.07 1.3e-42 1.9e-41
 # 2:                                      tissue   393   37.29    541     67.88  0.28 2.8e-39 1.9e-38
@@ -135,16 +149,13 @@ fwrite(tabfinal, file.path(here("B_MultiTissues/dataOut/figures/final/supp/"),
 # 14: maternal education at the time of pregnancy    14    1.33     10      1.25  1.06 1.0e+00 1.0e+00
 
 ## Sex chromosomes: how many hvCpGs / controls, and does the sex depletion survive on autosomes?
-
-library(IlluminaHumanMethylation450kanno.ilmn12.hg19)
-ann    <- minfi::getAnnotation(IlluminaHumanMethylation450kanno.ilmn12.hg19)
-sexchr <- rownames(ann)[ann$chr %in% c("chrX", "chrY")]
+## (uses all chromosomes whatever autosomes_only is)
 message(sprintf("On chrX/Y: %d of %d hvCpGs, %d of %d controls",
-                sum(hv %in% sexchr), length(hv), sum(ctrl %in% sexchr), length(ctrl)))
+                sum(hv_all %in% sexchr), length(hv_all), sum(ctrl_all %in% sexchr), length(ctrl_all)))
 # On chrX/Y: 106 of 1054 hvCpGs, 17 of 797 controls
 ## --> X/Y probes are among the hvCpGs, not the controls. 106 of 1,054 hvCpGs (10%) are on X/Y, against 17 of 797 controls (2%).
 
-hv_a <- setdiff(hv, sexchr); ctrl_a <- setdiff(ctrl, sexchr)     # autosomes only
+hv_a <- setdiff(hv_all, sexchr); ctrl_a <- setdiff(ctrl_all, sexchr)     # autosomes only
 for (tr in c("sex", "infant sex")) {
   s  <- ewas[trait == tr, cpg]
   a  <- sum(hv_a %in% s); c <- sum(ctrl_a %in% s)
@@ -182,20 +193,21 @@ g <- ggplot(tab[tab$FDR < 0.05,], aes(x = OR, y = trait)) +
   labs(x = "Odds ratio, log scale (top 1% hvCpGs vs distribution-matched controls)\n< 1: depleted   |   > 1: enriched",
        y = NULL) +
   theme_bw(base_size = 11)
-ggsave(file.path(outdir, "Fig4B_EWAStraitEnrichment_top1pc.pdf"), g,
+ggsave(file.path(outdir, paste0("Fig4B_EWAStraitEnrichment_top1pc", tag, ".pdf")), g,
        width = 7, height = 1.2 + 0.3 * nrow(tab))
 
 ## Save in supp folder
-ggsave(file.path(here("B_MultiTissues/dataOut/figures/final/supp/FigS_scriptS08_EWAStraitEnrichment_top1pc.pdf")), g,
+ggsave(here(paste0("B_MultiTissues/dataOut/figures/final/supp/FigS_scriptS08_EWAStraitEnrichment_top1pc", tag, ".pdf")), g,
        width = 7, height = 1.2 + 0.3 * nrow(tab))
 
 #### 5. Results sentences ######################################################
 message(sprintf(paste0(
-  "%.0f%% of the %s top 1%% hvCpGs on the 450K array show significant associations ",
+  "%.0f%% of the %s top 1%% hvCpGs on the 450K array%s show significant associations ",
   "(P < 1e-4) with one or more of %s traits in the EWAS catalog (%.0f%% of distribution-matched controls). ",
   "Of the %s traits overlapping >= 1%% of hvCpGs, %s differ from distribution-matched controls ",
   "at FDR < 0.05: %s depleted and %s enriched."),
-  pct_any(hv), format(length(hv), big.mark = ","), uniqueN(ewas[cpg %in% hv, trait]), pct_any(ctrl),
+  pct_any(hv), format(length(hv), big.mark = ","), if (autosomes_only) " (autosomes)" else "",
+  uniqueN(ewas[cpg %in% hv, trait]), pct_any(ctrl),
   nrow(tab), tab[FDR < 0.05, .N], tab[FDR < 0.05 & OR < 1, .N], tab[FDR < 0.05 & OR > 1, .N]))
 
 # 90% of the 1,054 top 1% hvCpGs on the 450K array show significant associations 
