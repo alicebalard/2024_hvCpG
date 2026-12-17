@@ -184,18 +184,21 @@ cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s pro
 ## Unreliable probes are removed from the hvCpGs and from the candidate
 ## controls (as in the paper). The array background used in the plots keeps
 ## all probes, as in Maria's figure.
+## Read one published ICC table and keep two columns: probe, icc
+## (always read: also used by the technical-replicate figure, section 7)
+read_icc <- function(r) {
+  x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file, sheet = r$sheet, skip = r$skip)) else
+    fread(r$file, skip = r$skip)
+  if (!all(c(r$probe_col, r$icc_col) %in% names(x)))
+    stop(r$file, ": columns '", r$probe_col, "' and '", r$icc_col, "' not found. ",
+         "Columns are: ", paste(names(x), collapse = ", "), ". Edit section 0.")
+  unique(data.table(probe = x[[r$probe_col]], icc = as.numeric(x[[r$icc_col]]))[!is.na(icc)], by = "probe")
+}
+sugden_icc <- read_icc(sugden)
+bose_icc   <- read_icc(bose)
+hv_all_probes <- hv_probes       # top 1% on the 450K BEFORE the reliability filter (section 7)
+
 if (remove_unreliable) {
-  ## Read one published ICC table and keep two columns: probe, icc
-  read_icc <- function(r) {
-    x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file, sheet = r$sheet, skip = r$skip)) else
-      fread(r$file, skip = r$skip)
-    if (!all(c(r$probe_col, r$icc_col) %in% names(x)))
-      stop(r$file, ": columns '", r$probe_col, "' and '", r$icc_col, "' not found. ",
-           "Columns are: ", paste(names(x), collapse = ", "), ". Edit section 0.")
-    unique(data.table(probe = x[[r$probe_col]], icc = as.numeric(x[[r$icc_col]]))[!is.na(icc)], by = "probe")
-  }
-  sugden_icc <- read_icc(sugden)
-  bose_icc   <- read_icc(bose)
   unreliable <- union(sugden_icc[icc <= 0.4,  probe],     # Sugden threshold
                       bose_icc  [icc <= 0.37, probe])     # Bose threshold
   message(sprintf(paste0("Unreliable 450K probes: %s (Sugden: %s of %s; Bose: %s of %s). ",
@@ -531,6 +534,84 @@ cat(sprintf(paste0(
 # the same t0 distribution-matched controls as in A (Flanagan et al. dataset) that
 # overlap probes showing increased variability with age in whole blood in a study of
 # 18-to-88-year olds by Slieker et al. (2016). Error bars: bootstrapped 95% CI (1000 samples).
+
+
+################################################################################
+## 7. Technical reliability of hvCpGs (technical replicates; not in Maria's Fig S6)
+##    What this step does: shows that top 1% hvCpGs are measured reliably, using
+##    the published per-probe ICCs between technical replicates (Bose et al.
+##    2014) and between 450K and EPIC (Sugden et al. 2020).
+##    - hvCpGs are taken BEFORE the reliability filter (all 1,244 on the 450K),
+##      otherwise the comparison is circular (the filter uses these ICCs).
+##    - ICC is high whenever between-person variance is high, so hvCpGs are
+##      compared with their own distribution-matched controls (same KS matching
+##      as section 3, at T0 in the Flanagan data), chosen among ALL background
+##      probes (reliable or not) that are not hvCpGs; plus the array background.
+##    - Paired Wilcoxon test hvCpG vs its control; % below Maria's thresholds
+##      (Bose ICC <= 0.37, Sugden ICC <= 0.4) = % "technically unreliable".
+################################################################################
+cand_all   <- setdiff(background, hv_all_probes)            # all background, no filter
+matched_all <- ks_match(betas_t0, hv_all_probes, cand_all, "GSE61151t0_allProbes")
+
+tech_cols <- c("hvCpGs" = "orange", "distribution-matched controls" = "grey75",
+               "array background" = "grey35")
+
+## One panel: ICC of hvCpGs, their controls and the background for one table
+tech_panel <- function(tab, thr, ylab) {
+  ## Pairs where both the hvCpG and its control have an ICC in this table
+  pr <- merge(matched_all, tab[, .(hv_probe = probe, icc_hv = icc)], by = "hv_probe")
+  pr <- merge(pr,          tab[, .(ctrl_probe = probe, icc_ctrl = icc)], by = "ctrl_probe")
+  d <- rbind(data.table(set = "hvCpGs",                        icc = pr$icc_hv),
+             data.table(set = "distribution-matched controls", icc = pr$icc_ctrl),
+             data.table(set = "array background",              icc = tab[probe %in% background, icc]))
+  d[, set := factor(set, levels = names(tech_cols))]
+  w <- wilcox.test(pr$icc_hv, pr$icc_ctrl, paired = TRUE)  # hvCpG vs its own control
+  stars <- if (w$p.value < 0.001) "***" else if (w$p.value < 0.01) "**" else if (w$p.value < 0.05) "*" else "n.s."
+  summ <- d[, .(n = .N, median_ICC = median(icc), pct_unreliable = 100 * mean(icc <= thr)), by = set]
+  top  <- max(d$icc) + 0.08                                   # bracket above the violins
+  p <- ggplot(d, aes(set, icc, fill = set)) +
+    geom_violin(colour = NA, scale = "width") +
+    geom_hline(yintercept = thr, linetype = 2) +              # Maria's unreliability threshold
+    annotate("segment", x = 1, xend = 2, y = top, yend = top) +
+    annotate("segment", x = c(1, 2), xend = c(1, 2), y = top, yend = top - 0.03) +
+    annotate("text", x = 1.5, y = top + 0.04, label = stars) +
+    scale_fill_manual(values = tech_cols) +
+    scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
+    labs(x = NULL, y = ylab) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
+  list(plot = p, summ = summ, w = w, n_pairs = nrow(pr))
+}
+tB <- tech_panel(bose_icc,   0.37, "ICC between technical replicates\n(Bose et al.)")
+tS <- tech_panel(sugden_icc, 0.4,  "ICC between 450K and EPIC\n(Sugden et al.)")
+print(tB$summ); print(tB$w); print(tS$summ); print(tS$w)
+
+ggsave(file.path(outdir, "FigSX_technicalReliability_top1pc.pdf"),
+       cowplot::plot_grid(tB$plot, tS$plot, nrow = 1, labels = c("A", "B"), align = "h", axis = "b"),
+       width = 8, height = 5.5, bg = "white")
+
+## Numbers for the text
+for (x in list(list(name = "technical replicates (Bose et al.)", r = tB, thr = 0.37),
+               list(name = "450K vs EPIC (Sugden et al.)",       r = tS, thr = 0.4))) {
+  sm <- x$r$summ
+  cat(sprintf(paste0("\n%s: median ICC %.2f at hvCpGs vs %.2f at distribution-matched controls ",
+                     "(paired Wilcoxon P = %.1e, n = %d pairs) and %.2f in the array background; ",
+                     "%.1f%% of hvCpGs, %.1f%% of controls and %.1f%% of the background have ICC <= %.2f.\n"),
+              x$name, sm[set == "hvCpGs", median_ICC], sm[set == "distribution-matched controls", median_ICC],
+              x$r$w$p.value, x$r$n_pairs, sm[set == "array background", median_ICC],
+              sm[set == "hvCpGs", pct_unreliable], sm[set == "distribution-matched controls", pct_unreliable],
+              sm[set == "array background", pct_unreliable], x$thr))
+}
+
+## Legend (fill in n from the console):
+# Figure SY. Top 1% hvCpGs are measured reliably. A) The distribution of ICCs between
+# technical replicates (265 blood samples; Bose et al. 2014) and B) between 450K and EPIC
+# measurements of the same 365 blood samples (Sugden et al. 2020), at N top 1% hvCpGs on the
+# 450K array (before any reliability filter), at their controls with a similar distribution
+# of methylation Beta values at the first time point in the Flanagan et al. data, and at the
+# array background. Dashed lines: thresholds below which probes are considered technically
+# unreliable (ICC <= 0.37 and <= 0.4). *** indicates paired Wilcoxon signed-rank test
+# p-value < 0.001.
 
 
 ## Output of the run WITHOUT the reliability filter (remove_unreliable = FALSE):
