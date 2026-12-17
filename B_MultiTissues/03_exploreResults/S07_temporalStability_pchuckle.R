@@ -59,6 +59,9 @@
 ## candidate probe (C++ via Rcpp, ~1 min on one core).
 ################################################################################
 
+## Ran with:
+## qsub -V -cwd -j y -N S07 -l tmem=16G,h_vmem=16G,h_rt=00:59:59 -b y Rscript S07_temporalStability_pchuckle.R
+
 #####################################################################
 ## Prepare: packages, settings, output folder, probe <-> hg38 dictionary
 library(here)
