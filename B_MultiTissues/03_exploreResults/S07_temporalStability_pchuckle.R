@@ -12,9 +12,15 @@
 ##     (otherwise that hvCpG has no control and is dropped).
 ##     - Fig S6A ('t0 distribution-matched controls'): matching done in the
 ##       Flanagan et al. data at the FIRST time point (GEO GSE61151).
-##     - Fig S6B ('distribution-matched controls'): matching done in Maria's
-##       'Blood_Cauc' dataset (as Maria; file copied from the LSHTM server,
-##       see section 0 (g)). These controls are also used in S08 (EWAS traits).
+##     - Fig S6B ('distribution-matched controls'): Maria matched in her
+##       'Blood_Cauc' dataset. HERE WE REUSE THE GSE61151 t0 CONTROLS for
+##       Fig S6B (also adult blood, 92 individuals): one matching for both panels.
+##       Blood_Cauc cannot be used: Maria's probe QC (sex chromosomes,
+##       SNP-affected and cross-reactive probes) removed most of our hvCpGs.
+##       Only 186 of our 1,249 top 1% hvCpGs on the 450K are in her 406,036
+##       processed probes (vs 84% of other 450K probes; 106 of the missing are on
+##       chrX/Y), and Blood_Cauc covered 173 of the 1,123 reliable hvCpGs.
+##       These t0 controls are also used in S08 (EWAS traits).
 ##
 ##  Fig S6A: violins of the per-probe temporal ICC (Flanagan et al. 2015; WBC
 ##     samples ~6 years apart, 92 women) for hvCpGs, t0 distribution-matched
@@ -59,8 +65,7 @@
 ################################################################################
 
 ## Ran with:
-## qsub -V -cwd -j y -N S07 -l tmem=24G,h_vmem=24G,h_rt=03:59:59 -b y Rscript S07_temporalStability_pchuckle.R
-## (Blood_Cauc has many more samples than GSE61151: more memory and time for its matching)
+## qsub -V -cwd -j y -N S07 -l tmem=16G,h_vmem=16G,h_rt=00:59:59 -b y Rscript S07_temporalStability_pchuckle.R
 
 #####################################################################
 ## Prepare: packages, settings, output folder, probe <-> hg38 dictionary
@@ -140,13 +145,6 @@ sugden <- list(file = here("gitignore/Sugden2020/mmc2.xlsx"), sheet = "Data Tabl
 bose   <- list(file = here("gitignore/Bose2014/ICC_values.csv"), sheet = NULL, skip = 0,
                probe_col = "ilmnid(CpG site)", icc_col = "ICC value")
 
-## (g) Maria's 'Blood_Cauc' dataset (Caucasian whole blood, 450K; her Supp Table
-##     S1), as she processed it: BMIQ-normalised, adjusted for 10 PCs, age and
-##     sex, outliers removed. One RDS file: probes (rownames) x samples.
-##     Only this file is needed. It is on the LSHTM server, in
-##     "/mnt/sod/old_user_accounts/p3/maria/PhD/Data/datasets/GEO/BMIQ + 10 PCs + age + sex OUTLIERS REMOVED/Blood_Cauc.RDS"
-##     (the folder read by 01_dataPrep/prepDatasetsMaria_LSHTMserver/S01): copy it to:
-bloodcauc_file <- here("gitignore/Derakhshan2022_BloodCauc/Blood_Cauc.RDS")
 
 ################################################################################
 ## 1. hvCpG set and array background
@@ -429,7 +427,7 @@ ks_match <- function(betas, hv, cand, tag) {
   res
 }
 
-## First matching, at T0 in GSE61151: controls for Fig S6A (as Maria). The file name records whether
+## One matching (T0 in GSE61151), used for both panels. The file name records whether
 ## unreliable probes were removed, so the two versions are saved separately.
 matched_t0 <- ks_match(betas_t0, hv_probes, candidates,
                        paste0("GSE61151t0", if (remove_unreliable) "_reliable"))
@@ -445,31 +443,6 @@ pS3 <- rbind(
   theme_minimal() + theme(legend.position = "top")
 ggsave(file.path(outdir, "check_KSmatching_GSE61151t0.pdf"), pS3, width = 5, height = 4)
 
-## Second matching, in Maria's Blood_Cauc dataset (as Maria, for Fig S6B and
-## for the EWAS analysis in S08). Same hvCpGs, same reliable candidates, same
-## KS method; only the Beta values used for matching change.
-if (!file.exists(bloodcauc_file))
-  stop("Missing ", bloodcauc_file, ": copy Blood_Cauc.RDS from the LSHTM server (section 0 (g))")
-betas_bc <- readRDS(bloodcauc_file)
-bc_background <- intersect(background, rownames(betas_bc))   # array background covered in Blood_Cauc (Fig S6B)
-betas_bc <- as.matrix(betas_bc[rownames(betas_bc) %in% c(hv_probes, candidates), ])  # keep needed rows only
-message(sprintf("Blood_Cauc: %s samples; %s of %s hvCpGs and %s of %s candidate controls covered",
-                ncol(betas_bc), format(sum(hv_probes %in% rownames(betas_bc)), big.mark = ","),
-                format(length(hv_probes), big.mark = ","),
-                format(sum(candidates %in% rownames(betas_bc)), big.mark = ","),
-                format(length(candidates), big.mark = ",")))
-matched_bc <- ks_match(betas_bc, hv_probes, candidates,
-                       paste0("BloodCauc", if (remove_unreliable) "_reliable"))
-
-pS3bc <- rbind(
-  data.table(set = "top 1% hvCpGs",                 beta = as.vector(betas_bc[matched_bc$hv_probe, ])),
-  data.table(set = "distribution-matched controls", beta = as.vector(betas_bc[matched_bc$ctrl_probe, ]))) |>
-  ggplot(aes(beta, colour = set)) + geom_density() +
-  scale_colour_manual(values = c("top 1% hvCpGs" = "orange", "distribution-matched controls" = "grey50")) +
-  labs(x = "Methylation Beta (Blood_Cauc, Maria's processing)", y = "Density", colour = NULL) +
-  theme_minimal() + theme(legend.position = "top")
-ggsave(file.path(outdir, "check_KSmatching_BloodCauc.pdf"), pS3bc, width = 5, height = 4)
-rm(betas_bc); invisible(gc())
 
 ################################################################################
 ## 4. Figure S6A — temporal ICC (Flanagan et al.)
@@ -479,7 +452,6 @@ rm(betas_bc); invisible(gc())
 ################################################################################
 set_cols <- c("hvCpGs" = "orange",
               "t0_distribution-matched controls" = "grey75",
-              "distribution-matched controls" = "grey75",
               "array background" = "grey35")
 
 ## Pairs (hvCpG, its control) where both have a Flanagan ICC (paired design)
@@ -517,11 +489,12 @@ pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
 ##    the proportion that are age-variably methylated probes, with a 95% CI
 ##    from 1,000 bootstrap samples (resampling CpGs with replacement).
 ################################################################################
-## hvCpG-control pairs matched in Blood_Cauc (as Maria); background = array
-## background covered in Blood_Cauc
-setsB <- list("hvCpGs"                        = matched_bc$hv_probe,
-              "distribution-matched controls" = matched_bc$ctrl_probe,   # kept as pairs (may repeat, ASSUMPTION 1)
-              "array background"              = bc_background)
+## Same hvCpG-control pairs as Fig S6A (matched in GSE61151 t0; see header for
+## why not Blood_Cauc)
+t0_background <- intersect(background, rownames(betas_t0))   # array background covered in GSE61151
+setsB <- list("hvCpGs"                           = matched_t0$hv_probe,
+              "t0_distribution-matched controls" = matched_t0$ctrl_probe,   # kept as pairs (may repeat, ASSUMPTION 1)
+              "array background"                 = t0_background)
 
 dB <- rbindlist(lapply(names(setsB), function(s) {
   hit <- setsB[[s]] %in% slieker$probe
@@ -554,13 +527,13 @@ cat(sprintf(paste0(
   "signed-rank test P = %.1e), with %.0f%% of hvCpGs considered temporally stable versus ",
   "%.0f%% of controls (n = %d pairs; array background: %.0f%%).\n",
   "%.1f%% of hvCpGs overlapped CpGs that show increased methylation variability with age, ",
-  "compared to %.1f%% of distribution-matched controls (Blood_Cauc; n = %d pairs) and %.1f%% of the array background.\n"),
+  "compared to %.1f%% of t0 distribution-matched controls (n = %d pairs) and %.1f%% of the array background.\n"),
   ifelse(median(pairsA$icc_hv) > median(pairsA$icc_ctrl), "significantly greater", "lower"),
   wA$p.value, summA[set == "hvCpGs", pct_stable],
   summA[set == "t0_distribution-matched controls", pct_stable], nrow(pairsA),
   summA[set == "array background", pct_stable],
-  100 * dB[set == "hvCpGs", prop], 100 * dB[set == "distribution-matched controls", prop],
-  nrow(matched_bc), 100 * dB[set == "array background", prop]))
+  100 * dB[set == "hvCpGs", prop], 100 * dB[set == "t0_distribution-matched controls", prop],
+  nrow(matched_t0), 100 * dB[set == "array background", prop]))
 
 ## Legend (fill in n from the console):
 # Figure SX. Methylation at hvCpGs is stable with age. A) The distribution of temporal
@@ -569,8 +542,8 @@ cat(sprintf(paste0(
 # Methods). The horizontal line at ICC = 0.5 indicates the threshold specified by Flanagan
 # et al. (2015) above which probes are considered to be temporally stable. *** indicates
 # Wilcoxon paired signed-rank test p-value < 0.001. B) The proportion of the N top 1% hvCpGs and
-# their distribution-matched controls (matched in the 'Blood_Cauc' dataset of Derakhshan
-# et al. 2022) that overlap probes showing increased variability with age in whole blood in a study of
+# the same t0 distribution-matched controls as in A (Flanagan et al. dataset) that
+# overlap probes showing increased variability with age in whole blood in a study of
 # 18-to-88-year olds by Slieker et al. (2016). Error bars: bootstrapped 95% CI (1000 samples).
 
 

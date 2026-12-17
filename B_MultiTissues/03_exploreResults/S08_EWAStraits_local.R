@@ -14,11 +14,10 @@
 ##   - hvCpGs = our top 1% hvCpGs (WGBS atlas) that are on the 450K array and
 ##     technically reliable, i.e. the subset tested in S07. The EWAS catalog is
 ##     (almost) entirely array-based, so only array CpGs can be tested.
-##   - Controls = distribution-matched controls built in S07 in Maria's
-##     'Blood_Cauc' dataset (as Maria; ctrl_dataset = "BloodCauc"). The GSE61151
-##     t0 controls (raw Betas, 92 women) can be used instead as a sensitivity
-##     analysis (ctrl_dataset = "GSE61151t0"). Like Maria, each control is
-##     technically reliable and is never an hvCpG.
+##   - Controls = the GSE61151 t0 distribution-matched controls built in S07
+##     (adult blood, 92 women; Maria used her 'Blood_Cauc' dataset, which cannot
+##     be used here: her probe QC removed most of our hvCpGs, see S07 header).
+##     Like Maria, each control is technically reliable and is never an hvCpG.
 ##     Controls can repeat in S07 (one control matched to several hvCpGs);
 ##     here each control CpG is counted ONCE (unique set), as in Maria's
 ##     Table 1 (3,566 controls for 4,108 matched hvCpGs).
@@ -26,7 +25,7 @@
 ##     controls cover the same CpGs' distributions (as in S07 Fig S6B).
 ##
 ## Inputs:
-##   - S07 cache: gitignore/S07_KSmatched_<ctrl_dataset>_reliable_<variant>.tsv
+##   - S07 cache: gitignore/S07_KSmatched_GSE61151t0_reliable_<variant>.tsv
 ##     (run S07 with remove_unreliable <- TRUE first)
 ##   - EWAS catalog full download (http://www.ewascatalog.org/download/):
 ##     gitignore/EWAScatalog/ewascatalog-results.txt.gz  (one row per CpG-study result)
@@ -38,8 +37,6 @@ library(data.table)
 library(ggplot2)
 
 variant  <- "SNP_SDASMrm"
-ctrl_dataset <- "BloodCauc"   # "BloodCauc" (as Maria) or "GSE61151t0" (sensitivity analysis)
-                              # NB: the outputs pasted as comments below are from the GSE61151t0 run
 p_ewas   <- 1e-4      # EWAS catalog significance threshold (paper)
 min_prop <- 0.01      # keep traits overlapping >= 1% of hvCpGs (paper)
 p_plot   <- 0.01      # Fig 4B shows traits with FET P <= 0.01 (paper)
@@ -47,7 +44,7 @@ p_plot   <- 0.01      # Fig 4B shows traits with FET P <= 0.01 (paper)
 outdir <- here("B_MultiTissues/dataOut/figures/script08")
 dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
 
-matched_file <- here(paste0("gitignore/S07_KSmatched_", ctrl_dataset, "_reliable_", variant, ".tsv"))  # made in S07 in pchuckle, copied in local 
+matched_file <- here(paste0("gitignore/S07_KSmatched_GSE61151t0_reliable_", variant, ".tsv"))  # made in S07 in pchuckle, copied in local 
 ewas_dir     <- here("gitignore/EWAScatalog") ## DL from https://www.ewascatalog.org/download/
 results_file <- file.path(ewas_dir, "ewascatalog-results.txt.gz")
 studies_file <- file.path(ewas_dir, "ewascatalog-studies.txt.gz")
@@ -111,7 +108,7 @@ setorder(tab, p_FET)
 ## Study IDs behind each kept trait (as in Supp Table S9)
 ids <- sig[trait %in% tab$trait & cpg %in% hv, .(EWAS_catalog_StudyIDs = paste(unique(study_id), collapse = "; ")), by = trait]
 tab <- merge(tab, ids, by = "trait", all.x = TRUE)[order(p_FET)]
-fwrite(tab, file.path(outdir, paste0("TableS9_EWAStraits_top1pc_", ctrl_dataset, ".tsv")), sep = "\t")
+fwrite(tab, file.path(outdir, "TableS9_EWAStraits_top1pc.tsv"), sep = "\t")
 print(tab[, .(trait, n_hv, prop_hv = round(prop_hv, 2), n_ctrl, prop_ctrl = round(prop_ctrl, 2),
               OR = round(OR, 2), p_FET = signif(p_FET, 2), FDR = signif(FDR, 2))], nrows = 100)
 #                                          trait  n_hv prop_hv n_ctrl prop_ctrl    OR   p_FET     FDR
@@ -141,7 +138,7 @@ g <- ggplot(pl, aes(x = OR, y = trait, fill = -log10(p_FET))) +
   scale_fill_viridis_c(name = expression(-log[10](FET~P))) +
   labs(x = "Enrichment odds ratio (top 1% hvCpGs vs distribution-matched controls)", y = NULL) +
   theme_bw(base_size = 11)
-ggsave(file.path(outdir, paste0("Fig4B_EWAStraitEnrichment_top1pc_", ctrl_dataset, ".pdf")), g,
+ggsave(file.path(outdir, "Fig4B_EWAStraitEnrichment_top1pc.pdf"), g,
        width = 7, height = 1.2 + 0.3 * nrow(pl))
 
 #### 5. Results sentences ######################################################
