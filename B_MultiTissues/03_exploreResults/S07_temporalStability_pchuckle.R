@@ -33,8 +33,10 @@
 ##     `remove_unreliable` below): a 450K probe is technically UNRELIABLE if
 ##     ICC <= 0.4  in Sugden et al. 2020 (450K vs EPIC, 365 blood samples), OR
 ##     ICC <= 0.37 in Bose et al. 2014 (technical replicates, 265 ARIC samples).
-##     Unreliable probes are removed from the hvCpGs, from the candidate
-##     controls and from the array background.
+##     Unreliable probes are removed from the hvCpGs and from the candidate
+##     controls, NOT from the array background shown in the plots (with these
+##     thresholds ~75% of 450K probes are "unreliable", mostly invariant
+##     probes; Maria's plotted background, median ICC ~0.1, is unfiltered).
 ##
 ## Differences with Maria:
 ##  - hvCpGs = our top 1% WGBS atlas CpGs that are on the 450K array.
@@ -118,17 +120,19 @@ flanagan_series_file <- file.path(flanagan_dir, "GSE61151_series_matrix.txt.gz")
 ##     age-variably methylated probes (aVMPs); columns Chromosome, Start, End, CpG
 slieker_file <- here("gitignore/Slieker2016/13059_2016_1053_MOESM2_ESM.xlsx")
 
-## (e) Sugden et al. 2020 (Patterns 1:100014) supplementary table: per-probe ICC
-##     between 450K and EPIC measurements of the same 365 blood samples.
-##     EDIT the file name and the two column names to match the downloaded table
-##     (csv, tsv or xlsx; for xlsx, set the sheet if the table is not the first one).
-sugden <- list(file = here("gitignore/Sugden2020/Sugden2020_ICC.csv"),   # EDIT
-               sheet = 1, probe_col = "probe", icc_col = "ICC")             # EDIT
+## (e) Sugden et al. 2020 (Patterns 1:100014), Data S1 (mmc2.xlsx): per-probe
+##     reliability (ICC) between 450K and EPIC measurements of the same 365 blood
+##     samples; 438,593 probes. Sheet "Data Table 1", header on row 3 (skip 2
+##     title lines); columns 'Illumina Probe ID' and 'Reliability'.
+sugden <- list(file = here("gitignore/Sugden2020/mmc2.xlsx"), sheet = "Data Table 1", skip = 2,
+               probe_col = "Illumina Probe ID", icc_col = "Reliability")
 
-## (f) Bose et al. 2014 (BMC Bioinformatics 15:312) additional file: per-probe ICC
-##     between technical replicates (450K, 265 ARIC blood samples). EDIT as for (e).
-bose   <- list(file = here("gitignore/Bose2014/Bose2014_ICC.csv"),       # EDIT
-               sheet = 1, probe_col = "probe", icc_col = "ICC")             # EDIT
+## (f) Bose et al. 2014 (BMC Bioinformatics 15:312), ICC_values.csv: per-probe ICC
+##     between technical replicates (450K, 265 ARIC blood samples); 485,577
+##     probes. Columns 'ilmnid(CpG site)' and 'ICC value' (its 'QC_drop' column
+##     is not used: Maria's rule is the ICC threshold only).
+bose   <- list(file = here("gitignore/Bose2014/ICC_values.csv"), sheet = NULL, skip = 0,
+               probe_col = "ilmnid(CpG site)", icc_col = "ICC value")
 
 ################################################################################
 ## 1. hvCpG set and array background
@@ -174,12 +178,14 @@ cat(sprintf("Top 1%% hvCpGs: %s; on the 450K array: %s. Array background: %s pro
 ## Technical reliability, as Maria: a probe is unreliable if its ICC is <= 0.4
 ## in Sugden et al. (450K vs EPIC) OR <= 0.37 in Bose et al. (technical
 ## replicates). Probes absent from a table are not called unreliable by it.
-## Unreliable probes are removed from the hvCpGs AND from the background, so
-## hvCpGs, candidate controls and array background are all reliable probes.
+## Unreliable probes are removed from the hvCpGs and from the candidate
+## controls (as in the paper). The array background used in the plots keeps
+## all probes, as in Maria's figure.
 if (remove_unreliable) {
   ## Read one published ICC table and keep two columns: probe, icc
   read_icc <- function(r) {
-    x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file, sheet = r$sheet)) else fread(r$file)
+    x <- if (grepl("\\.xlsx?$", r$file)) as.data.table(readxl::read_excel(r$file, sheet = r$sheet, skip = r$skip)) else
+      fread(r$file, skip = r$skip)
     if (!all(c(r$probe_col, r$icc_col) %in% names(x)))
       stop(r$file, ": columns '", r$probe_col, "' and '", r$icc_col, "' not found. ",
            "Columns are: ", paste(names(x), collapse = ", "), ". Edit section 0.")
@@ -190,18 +196,18 @@ if (remove_unreliable) {
   unreliable <- union(sugden_icc[icc <= 0.4,  probe],     # Sugden threshold
                       bose_icc  [icc <= 0.37, probe])     # Bose threshold
   message(sprintf(paste0("Unreliable 450K probes: %s (Sugden: %s of %s; Bose: %s of %s). ",
-                         "Removed: %s of %s hvCpGs, %s of %s background probes."),
+                         "Removed: %s of %s hvCpGs; %s of %s background probes are not candidate controls."),
                   format(length(unreliable), big.mark = ","),
                   format(sum(sugden_icc$icc <= 0.4), big.mark = ","), format(nrow(sugden_icc), big.mark = ","),
                   format(sum(bose_icc$icc <= 0.37), big.mark = ","), format(nrow(bose_icc), big.mark = ","),
                   format(sum(hv_probes %in% unreliable), big.mark = ","), format(length(hv_probes), big.mark = ","),
                   format(sum(background %in% unreliable), big.mark = ","), format(length(background), big.mark = ",")))
-  hv_probes  <- setdiff(hv_probes,  unreliable)
-  background <- setdiff(background, unreliable)
-}
+  hv_probes <- setdiff(hv_probes, unreliable)
+} else unreliable <- character(0)
 
-## Candidate controls for the KS matching: background minus hvCpGs (ASSUMPTION 2)
-candidates <- setdiff(background, hv_probes)
+## Candidate controls for the KS matching: reliable background probes that are
+## not hvCpGs (ASSUMPTION 2)
+candidates <- setdiff(setdiff(background, unreliable), hv_probes)
 
 ################################################################################
 ## 2. Methylation matrix for the matching
