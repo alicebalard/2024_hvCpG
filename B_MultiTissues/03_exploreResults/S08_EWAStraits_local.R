@@ -139,7 +139,7 @@ g <- ggplot(pl, aes(x = OR, y = trait, fill = -log10(p_FET))) +
   geom_errorbar(aes(xmin = OR_low, xmax = OR_high), width = 0.2, orientation = "y") +
   geom_vline(xintercept = 1, linetype = "dashed") +
   scale_fill_viridis_c(name = expression(-log[10](FET~P))) +
-  labs(x = "Enrichment odds ratio (hvCpGs vs distribution-matched controls)", y = NULL) +
+  labs(x = "Enrichment odds ratio (top 1% hvCpGs vs distribution-matched controls)", y = NULL) +
   theme_bw(base_size = 11)
 ggsave(file.path(outdir, paste0("Fig4B_EWAStraitEnrichment_top1pc_", ctrl_dataset, ".pdf")), g,
        width = 7, height = 1.2 + 0.3 * nrow(pl))
