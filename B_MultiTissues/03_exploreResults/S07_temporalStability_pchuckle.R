@@ -245,13 +245,9 @@ if (!file.exists(f_t0)) {
             mean(grepl("^c[gh]", mat$TargetID)) > 0.99)
   betas <- as.matrix(mat[, ..bcol]); detp <- as.matrix(mat[, ..pcol])
   dimnames(betas) <- dimnames(detp) <- list(mat$TargetID, arrays); rm(mat)
-<<<<<<< HEAD
-  ## (ii) Which arrays are T0? From the GEO sample annotation
-=======
 
   ## (ii) Which arrays are T0? From the GEO sample annotation, which gives for
   ##      each array its name (label), woman (subject), round (1 = T0) and age
->>>>>>> 12c1d244840404a5f97a6c4b9e3becce8f3e9cd2
   library(GEOquery)
   ##     Downloaded once into gitignore/Flanagan2015/ (R's default 60 s download
   ##     timeout is often too short for GEO, hence timeout = 600)
