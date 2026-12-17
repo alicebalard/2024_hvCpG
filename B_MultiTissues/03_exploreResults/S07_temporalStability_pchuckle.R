@@ -86,6 +86,9 @@ remove_unreliable <- TRUE   # TRUE = remove technically unreliable 450K probes, 
 outdir <- here("B_MultiTissues/dataOut/figures/script07")
 dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
+## x-axis labels of all plots: one word per line, and "hvCpGs" shown as "top 1% hvCpGs"
+set_labels <- function(x) sub("^hvCpGs$", "top 1%\nhvCpGs", gsub(" ", "\n", x))
+
 ## Probe <-> hg38 dictionary: dico$CpG (cg probe ID), dico$chrpos_hg38
 source(here("B_MultiTissues/03_exploreResults/makeProbes2GenDictionary.R"))
 #####################################################################
@@ -434,10 +437,10 @@ matched_t0 <- ks_match(betas_t0, hv_probes, candidates,
 ## Check plot (as Maria's Fig S3): the Beta distributions of hvCpGs and of
 ## their controls should look alike
 pS3 <- rbind(
-  data.table(set = "hvCpGs",                 beta = as.vector(betas_t0[matched_t0$hv_probe, ])),
+  data.table(set = "top 1% hvCpGs",          beta = as.vector(betas_t0[matched_t0$hv_probe, ])),
   data.table(set = "t0 distribution-matched controls", beta = as.vector(betas_t0[matched_t0$ctrl_probe, ]))) |>
   ggplot(aes(beta, colour = set)) + geom_density() +
-  scale_colour_manual(values = c("orange", "grey50")) +
+  scale_colour_manual(values = c("top 1% hvCpGs" = "orange", "t0 distribution-matched controls" = "grey50")) +
   labs(x = "Methylation Beta (GSE61151, t0)", y = "Density", colour = NULL) +
   theme_minimal() + theme(legend.position = "top")
 ggsave(file.path(outdir, "check_KSmatching_GSE61151t0.pdf"), pS3, width = 5, height = 4)
@@ -459,10 +462,10 @@ matched_bc <- ks_match(betas_bc, hv_probes, candidates,
                        paste0("BloodCauc", if (remove_unreliable) "_reliable"))
 
 pS3bc <- rbind(
-  data.table(set = "hvCpGs",                        beta = as.vector(betas_bc[matched_bc$hv_probe, ])),
+  data.table(set = "top 1% hvCpGs",                 beta = as.vector(betas_bc[matched_bc$hv_probe, ])),
   data.table(set = "distribution-matched controls", beta = as.vector(betas_bc[matched_bc$ctrl_probe, ]))) |>
   ggplot(aes(beta, colour = set)) + geom_density() +
-  scale_colour_manual(values = c("orange", "grey50")) +
+  scale_colour_manual(values = c("top 1% hvCpGs" = "orange", "distribution-matched controls" = "grey50")) +
   labs(x = "Methylation Beta (Blood_Cauc, Maria's processing)", y = "Density", colour = NULL) +
   theme_minimal() + theme(legend.position = "top")
 ggsave(file.path(outdir, "check_KSmatching_BloodCauc.pdf"), pS3bc, width = 5, height = 4)
@@ -502,7 +505,7 @@ pS6A <- ggplot(dA, aes(set, icc, fill = set)) +
   annotate("segment", x = c(1, 2), xend = c(1, 2), y = 1.08, yend = 1.05) +
   annotate("text", x = 1.5, y = 1.12, label = starsA) +
   scale_fill_manual(values = set_cols) +
-  scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
+  scale_x_discrete(labels = set_labels) +
   scale_y_continuous(limits = c(-0.5, 1.15), breaks = seq(-0.5, 1, 0.5)) +
   labs(x = NULL, y = "Intra-class correlation coefficient\nin WBCs (Flanagan et al.)") +
   theme_minimal(base_size = 12) +
@@ -533,7 +536,7 @@ pS6B <- ggplot(dB, aes(set, prop, fill = set)) +
   geom_col() +
   geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
   scale_fill_manual(values = set_cols) +
-  scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
+  scale_x_discrete(labels = set_labels) +
   labs(x = NULL, y = "Proportion of CpGs overlapping\nage variably methylated probes\n(Slieker et al.)") +
   theme_minimal(base_size = 12) +
   theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
@@ -611,7 +614,7 @@ tech_panel <- function(tab, thr, ylab) {
     annotate("segment", x = c(1, 2), xend = c(1, 2), y = top, yend = top - 0.03) +
     annotate("text", x = 1.5, y = top + 0.04, label = stars) +
     scale_fill_manual(values = tech_cols) +
-    scale_x_discrete(labels = function(x) gsub(" ", "\n", x)) +
+    scale_x_discrete(labels = set_labels) +
     labs(x = NULL, y = ylab) +
     theme_minimal(base_size = 12) +
     theme(legend.position = "none", axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
